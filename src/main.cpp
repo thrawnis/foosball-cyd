@@ -148,9 +148,9 @@ struct Rect {
   bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 // Each score, with its + and -, is centred in its half of the screen.
-static const Rect PLUS[2] = {{26, 4, 108, 50}, {186, 4, 108, 50}};
-static const Rect MINUS[2] = {{26, 186, 108, 50}, {186, 186, 108, 50}};
-static const Rect SCOREBOX[2] = {{26, 60, 108, 120}, {186, 60, 108, 120}};
+static const Rect PLUS[2] = {{22, 4, 108, 50}, {190, 4, 108, 50}};
+static const Rect MINUS[2] = {{22, 186, 108, 50}, {190, 186, 108, 50}};
+static const Rect SCOREBOX[2] = {{22, 60, 108, 120}, {190, 60, 108, 120}};
 static const Rect BTN_RESET = {135, 66, 50, 48}, BTN_SETTINGS = {135, 126, 50, 48};
 // uint32_t colours are 24-bit RGB here (LovyanGFX reads the TFT_ constants' type as 16-bit).
 constexpr uint32_t WHITE = 0xFFFFFFu, YELLOW_RGB = 0xFFFF00u, BLACK_RGB = 0x000000u;
@@ -172,12 +172,15 @@ static void button(const Rect &r, uint32_t color, const char *label, uint32_t te
 
 static uint32_t teamColor(int s) { return s == BLACK ? WHITE : YELLOW_RGB; }
 
-// Bare symbols in the team's colour. They also clear the flash of a press.
+// Dimmed symbols in the team's colour, so the scores stand out. Drawing one also
+// clears the flash of a press.
 static void drawSign(const Rect &r, int s, bool plus) {
   int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  uint32_t color = s == BLACK ? 0x999999u : 0x999900u;
   lcd.fillRect(r.x, r.y, r.w, r.h, BLACK_RGB);
-  lcd.fillRoundRect(cx - 20, cy - 5, 40, 10, 3, teamColor(s));
-  if (plus) lcd.fillRoundRect(cx - 5, cy - 20, 10, 40, 3, teamColor(s));
+  lcd.drawRoundRect(r.x, r.y, r.w, r.h, 8, 0x444444u);
+  lcd.fillRect(cx - 14, cy - 2, 28, 4, color);
+  if (plus) lcd.fillRect(cx - 2, cy - 14, 4, 28, color);
 }
 static void drawPlus(int s) { drawSign(PLUS[s], s, true); }
 static void drawMinus(int s) { drawSign(MINUS[s], s, false); }
@@ -223,6 +226,30 @@ static void drawScore(int s) {
   lcd.endWrite();
 }
 
+constexpr uint32_t GRAY = 0x555555u;
+
+// Circular arrow.
+static void drawResetButton() {
+  const Rect &r = BTN_RESET;
+  int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  lcd.fillRoundRect(r.x, r.y, r.w, r.h, 8, GRAY);
+  lcd.fillArc(cx, cy, 14, 10, 0, 290, WHITE);
+  lcd.fillTriangle(cx + 2, cy - 5, cx + 7, cy - 19, cx + 14, cy - 8, WHITE);
+}
+
+// Gear.
+static void drawSettingsButton() {
+  const Rect &r = BTN_SETTINGS;
+  int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  lcd.fillRoundRect(r.x, r.y, r.w, r.h, 8, GRAY);
+  for (int i = 0; i < 8; i++) {
+    float a = i * PI / 4;
+    lcd.drawWideLine(cx, cy, cx + lroundf(15 * cosf(a)), cy + lroundf(15 * sinf(a)), 3, WHITE);
+  }
+  lcd.fillCircle(cx, cy, 11, WHITE);
+  lcd.fillCircle(cx, cy, 5, GRAY);
+}
+
 static void drawScreen() {
   lcd.startWrite();
   lcd.fillScreen(TFT_BLACK);
@@ -232,8 +259,8 @@ static void drawScreen() {
       drawMinus(s);
       drawScore(s);
     }
-    button(BTN_RESET, 0xE65100u, "RESET", WHITE, 1);
-    button(BTN_SETTINGS, 0x1565C0u, "SETTINGS", WHITE, 1);
+    drawResetButton();
+    drawSettingsButton();
   } else if (screen == CONFIRM) {
     lcd.setFont(&fonts::Font0);
     lcd.setTextSize(3);
