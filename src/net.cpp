@@ -6,6 +6,13 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <esp_random.h>
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+#ifndef WIFI_SSID
+#define WIFI_SSID ""
+#define WIFI_PASSWORD ""
+#endif
 
 const char *const HOOK_NAMES[HOOK_COUNT] = {"Black goal", "Yellow goal", "Game won", "Score reset"};
 static const char *const HOOK_IDS[HOOK_COUNT] = {"black_goal", "yellow_goal", "win", "reset"};
@@ -16,7 +23,10 @@ static Preferences prefs;
 static WebServer server(80);
 static String password;
 static bool apMode = false;
-static uint32_t restartAt = 0, lostSince = 0;
+static uint32_t restartAt = 0, lostSince = 0, tryStarted = 0;
+static int trying = -1;  // which of networks[] is being joined, -1 for none
+static String joined;    // the network last tried
+constexpr uint32_t JOIN_MS = 15000, RETRY_MS = 300000;
 
 struct HookJob { Hook hook; int black, yellow; };
 static QueueHandle_t jobs;
@@ -25,10 +35,10 @@ void settingsLoad() {
   prefs.begin("foosball");
   settings.sound = prefs.getBool("sound", true);
   settings.autoScore = prefs.getBool("auto", true);
+  settings.hooks = prefs.getBool("hooks", false);
   settings.ssid = prefs.getString("ssid", "");
   settings.pass = prefs.getString("pass", "");
   for (int i = 0; i < HOOK_COUNT; i++) {
-    settings.hookOn[i] = prefs.getBool(("on" + String(i)).c_str(), false);
     settings.hookUrl[i] = prefs.getString(("url" + String(i)).c_str(), "");
   }
   password = prefs.getString("key", "");
@@ -41,10 +51,10 @@ void settingsLoad() {
 void settingsSave() {
   prefs.putBool("sound", settings.sound);
   prefs.putBool("auto", settings.autoScore);
+  prefs.putBool("hooks", settings.hooks);
   prefs.putString("ssid", settings.ssid);
   prefs.putString("pass", settings.pass);
   for (int i = 0; i < HOOK_COUNT; i++) {
-    prefs.putBool(("on" + String(i)).c_str(), settings.hookOn[i]);
     prefs.putString(("url" + String(i)).c_str(), settings.hookUrl[i]);
   }
 }
@@ -84,7 +94,7 @@ static void hookTask(void *) {
 }
 
 void netFireHook(Hook hook, int black, int yellow) {
-  if (!settings.hookOn[hook]) return;
+  if (!settings.hooks) return;
   HookJob job{hook, black, yellow};
   xQueueSend(jobs, &job, 0);
 }
@@ -111,10 +121,10 @@ static void handleRoot() {
                "button{padding:.7em 2em}</style><h1>Foosball setup</h1><form method=post action=/save><h2>Wi-Fi</h2>");
   p += "Network name<input type=text name=ssid value=\"" + esc(settings.ssid) + "\">";
   p += F("Password (leave empty to keep it)<input type=password name=pass><h2>Webhooks</h2>"
-         "<p>Each one sends a POST with JSON: event, black, yellow.</p>");
+         "<p>Each sends a POST with JSON: event, black, yellow. Leave one empty to skip it. "
+         "Turn them on with Webhooks on the scoreboard.</p>");
   for (int i = 0; i < HOOK_COUNT; i++) {
-    p += "<label><input type=checkbox name=on" + String(i) + (settings.hookOn[i] ? " checked" : "") + "> <b>" +
-         HOOK_NAMES[i] + "</b></label><input type=text name=url" + String(i) + " placeholder=\"http://...\" value=\"" +
+    p += String(HOOK_NAMES[i]) + "<input type=text name=url" + i + " placeholder=\"http://...\" value=\"" +
          esc(settings.hookUrl[i]) + "\">";
   }
   p += F("<button>Save</button></form>");
@@ -134,7 +144,6 @@ static void handleSave() {
   if (ssid != settings.ssid || pass.length()) settings.pass = pass;
   settings.ssid = ssid;
   for (int i = 0; i < HOOK_COUNT; i++) {
-    settings.hookOn[i] = server.hasArg("on" + String(i));
     settings.hookUrl[i] = server.arg("url" + String(i));
     settings.hookUrl[i].trim();
   }
@@ -144,23 +153,65 @@ static void handleSave() {
   if (wifiChanged) restartAt = millis() + 1000;
 }
 
+// Networks to try in turn: the one in secrets.h, then the one from the setup page.
+static bool network(int i, String &ssid, String &pass) {
+  ssid = i == 0 ? String(WIFI_SSID) : settings.ssid;
+  pass = i == 0 ? String(WIFI_PASSWORD) : settings.pass;
+  return ssid.length() > 0;
+}
+
 static void startAp() {
   apMode = true;
-  WiFi.mode(settings.ssid.length() ? WIFI_AP_STA : WIFI_AP);
+  WiFi.disconnect();  // scanning for a network would disturb the hotspot
+  WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_NAME, password.c_str());
+  lostSince = millis();
+  Serial.println("wifi: hotspot on");
+}
+
+// Join the first network from index i on; with none left, offer the hotspot.
+static void join(int i) {
+  String ssid, pass;
+  for (; i < 2; i++) {
+    if (!network(i, ssid, pass)) continue;
+    trying = i;
+    tryStarted = millis();
+    joined = ssid;
+    WiFi.mode(apMode ? WIFI_AP_STA : WIFI_STA);
+    WiFi.begin(ssid.c_str(), pass.c_str());
+    return;
+  }
+  trying = -1;
+  startAp();
+}
+
+static void wifiLoop() {
+  if (WiFi.status() == WL_CONNECTED) {
+    trying = -1;
+    lostSince = 0;
+    if (apMode) {
+      apMode = false;
+      WiFi.softAPdisconnect(true);
+    }
+  } else if (trying >= 0) {
+    if (millis() - tryStarted > JOIN_MS) join(trying + 1);
+  } else if (!apMode) {
+    if (!lostSince) lostSince = millis();
+    else if (millis() - lostSince > JOIN_MS) join(0);
+  } else if (millis() - lostSince > RETRY_MS && WiFi.softAPgetStationNum() == 0) {
+    // The network may be back (after a power cut, say). Leave anyone on the hotspot alone.
+    lostSince = millis();
+    String ssid, pass;
+    if (network(0, ssid, pass) || network(1, ssid, pass)) join(0);
+  }
 }
 
 void netBegin() {
   jobs = xQueueCreate(8, sizeof(HookJob));
   xTaskCreatePinnedToCore(hookTask, "hooks", 10240, nullptr, 1, nullptr, 0);
-  if (settings.ssid.length()) {
-    WiFi.mode(WIFI_STA);
-    WiFi.setHostname("foosball");
-    WiFi.begin(settings.ssid.c_str(), settings.pass.c_str());
-    lostSince = millis();
-  } else {
-    startAp();
-  }
+  WiFi.persistent(false);
+  WiFi.setHostname("foosball");
+  join(0);
   static const char *headers[] = {"Origin"};
   server.collectHeaders(headers, 1);
   server.on("/", HTTP_GET, handleRoot);
@@ -171,15 +222,10 @@ void netBegin() {
 void netLoop() {
   server.handleClient();
   if (restartAt && millis() > restartAt) ESP.restart();
-  // If the home network can't be joined, offer the setup network too.
-  if (WiFi.status() == WL_CONNECTED) lostSince = 0;
-  else if (!apMode) {
-    if (!lostSince) lostSince = millis();
-    else if (millis() - lostSince > 30000) startAp();
-  }
+  wifiLoop();
 }
 
 bool netOnline() { return WiFi.status() == WL_CONNECTED; }
 String netAddress() { return netOnline() ? WiFi.localIP().toString() : WiFi.softAPIP().toString(); }
-String netName() { return netOnline() ? settings.ssid : String(AP_NAME); }
+String netName() { return netOnline() ? joined : String(AP_NAME); }
 String netPassword() { return password; }

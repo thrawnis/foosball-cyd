@@ -8,9 +8,9 @@ extern const char *const HOOK_NAMES[HOOK_COUNT];
 struct Settings {
   bool sound = true;
   bool autoScore = true;  // count goals from the sensors
-  bool hookOn[HOOK_COUNT] = {false, false, false, false};
+  bool hooks = false;  // all webhooks on or off
   String hookUrl[HOOK_COUNT];
-  String ssid, pass;
+  String ssid, pass;  // entered on the setup page; include/secrets.h is tried first
 };
 extern Settings settings;
 

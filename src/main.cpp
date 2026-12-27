@@ -147,19 +147,21 @@ struct Rect {
   int x, y, w, h;
   bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
-static const Rect PLUS[2] = {{6, 4, 120, 50}, {194, 4, 120, 50}};
-static const Rect MINUS[2] = {{6, 186, 120, 50}, {194, 186, 120, 50}};
-static const Rect SCOREBOX[2] = {{2, 60, 128, 120}, {190, 60, 128, 120}};
-static const Rect BTN_RESET = {132, 66, 56, 48}, BTN_SETTINGS = {132, 126, 56, 48};
+// Each score, with its + and -, is centred in its half of the screen.
+static const Rect PLUS[2] = {{26, 4, 108, 50}, {186, 4, 108, 50}};
+static const Rect MINUS[2] = {{26, 186, 108, 50}, {186, 186, 108, 50}};
+static const Rect SCOREBOX[2] = {{26, 60, 108, 120}, {186, 60, 108, 120}};
+static const Rect BTN_RESET = {135, 66, 50, 48}, BTN_SETTINGS = {135, 126, 50, 48};
+// uint32_t colours are 24-bit RGB here (LovyanGFX reads the TFT_ constants' type as 16-bit).
+constexpr uint32_t WHITE = 0xFFFFFFu, YELLOW_RGB = 0xFFFF00u, BLACK_RGB = 0x000000u;
 static const Rect BTN_YES = {30, 140, 120, 60}, BTN_NO = {170, 140, 120, 60};
 static const Rect BTN_BACK = {4, 4, 80, 32}, BTN_INFO = {216, 4, 100, 32};
-constexpr int MENU_ITEMS = 2 + HOOK_COUNT;  // sound, auto-scoring, one per webhook
-static Rect menuItem(int i) { return {4 + (i % 2) * 158, 44 + (i / 2) * 65, 154, 60}; }
+constexpr int MENU_ITEMS = 3;
+static Rect menuItem(int i) { return {20, 48 + i * 62, 280, 52}; }
 static bool &menuValue(int i) {
-  return i == 0 ? settings.sound : i == 1 ? settings.autoScore : settings.hookOn[i - 2];
+  return i == 0 ? settings.sound : i == 1 ? settings.autoScore : settings.hooks;
 }
-
-static void button(const Rect &r, uint32_t color, const char *label, uint32_t text = TFT_WHITE, int size = 2) {
+static void button(const Rect &r, uint32_t color, const char *label, uint32_t text = WHITE, int size = 2) {
   lcd.fillRoundRect(r.x, r.y, r.w, r.h, 8, color);
   lcd.setFont(&fonts::Font0);
   lcd.setTextSize(size);
@@ -168,12 +170,21 @@ static void button(const Rect &r, uint32_t color, const char *label, uint32_t te
   lcd.drawString(label, r.x + r.w / 2, r.y + r.h / 2);
 }
 
-static void drawPlus(int s) { button(PLUS[s], 0x00893Au, "+", TFT_WHITE, 5); }
-static void drawMinus(int s) { button(MINUS[s], 0xC62828u, "-", TFT_WHITE, 5); }
+static uint32_t teamColor(int s) { return s == BLACK ? WHITE : YELLOW_RGB; }
+
+// Bare symbols in the team's colour. They also clear the flash of a press.
+static void drawSign(const Rect &r, int s, bool plus) {
+  int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  lcd.fillRect(r.x, r.y, r.w, r.h, BLACK_RGB);
+  lcd.fillRoundRect(cx - 20, cy - 5, 40, 10, 3, teamColor(s));
+  if (plus) lcd.fillRoundRect(cx - 5, cy - 20, 10, 40, 3, teamColor(s));
+}
+static void drawPlus(int s) { drawSign(PLUS[s], s, true); }
+static void drawMinus(int s) { drawSign(MINUS[s], s, false); }
 
 // Light the button up so it's clear the touch registered.
 static void flash(const Rect &r) {
-  lcd.fillRoundRect(r.x, r.y, r.w, r.h, 8, TFT_WHITE);
+  lcd.fillRoundRect(r.x, r.y, r.w, r.h, 8, WHITE);
   delay(100);
 }
 
@@ -186,25 +197,28 @@ static void digit(int x, int y, int d, uint32_t color) {
     if (SEG[d] & (1 << i)) lcd.fillRoundRect(x + R[i].x, y + R[i].y, R[i].w, R[i].h, 4, color);
 }
 
-static uint32_t teamColor(int s) { return s == BLACK ? TFT_WHITE : TFT_YELLOW; }
-
 static void drawOutline(int s, bool on) {
   const Rect &b = SCOREBOX[s];
   for (int i = 0; i < 4; i++)
-    lcd.drawRoundRect(b.x + i, b.y + i, b.w - 2 * i, b.h - 2 * i, 10, on ? teamColor(s) : TFT_BLACK);
+    lcd.drawRoundRect(b.x + i, b.y + i, b.w - 2 * i, b.h - 2 * i, 10, on ? teamColor(s) : BLACK_RGB);
 }
 
 static void drawScore(int s) {
   const Rect &b = SCOREBOX[s];
   lcd.startWrite();
   lcd.fillRect(b.x, b.y, b.w, b.h, TFT_BLACK);
-  int n = game.score[s], cx = b.x + b.w / 2, y = b.y + 12;
+  int n = game.score[s], y = b.y + 12;
+  // Centre what is lit: a "1" only uses the right-hand edge of its digit.
+  int tens = n / 10, ones = n % 10;
+  int first = n >= 10 ? tens : ones;
+  int skip = first == 1 ? 35 : 0;
+  int width = (n >= 10 ? 56 : 0) + 46 - skip;
+  int x = b.x + (b.w - width) / 2 - skip;
   if (n >= 10) {
-    digit(cx - 51, y, n / 10, teamColor(s));
-    digit(cx + 5, y, n % 10, teamColor(s));
-  } else {
-    digit(cx - 23, y, n, teamColor(s));
+    digit(x, y, tens, teamColor(s));
+    x += 56;
   }
+  digit(x, y, ones, teamColor(s));
   if (game.winner() == s) drawOutline(s, flashOn);
   lcd.endWrite();
 }
@@ -218,32 +232,29 @@ static void drawScreen() {
       drawMinus(s);
       drawScore(s);
     }
-    button(BTN_RESET, 0xE65100u, "RESET", TFT_WHITE, 1);
-    button(BTN_SETTINGS, 0x1565C0u, "SETTINGS", TFT_WHITE, 1);
+    button(BTN_RESET, 0xE65100u, "RESET", WHITE, 1);
+    button(BTN_SETTINGS, 0x1565C0u, "SETTINGS", WHITE, 1);
   } else if (screen == CONFIRM) {
     lcd.setFont(&fonts::Font0);
     lcd.setTextSize(3);
     lcd.setTextDatum(lgfx::middle_center);
-    lcd.setTextColor(TFT_WHITE);
+    lcd.setTextColor(WHITE);
     lcd.drawString("Reset score?", 160, 80);
     button(BTN_YES, 0xC62828u, "YES");
     button(BTN_NO, 0x555555u, "NO");
   } else if (screen == MENU) {
     button(BTN_BACK, 0x555555u, "BACK");
     button(BTN_INFO, 0x1565C0u, "SETUP");
-    static const char *const LABELS[MENU_ITEMS] = {"Sound", "Auto-score", "Black hook",
-                                                   "Yellow hook", "Win hook", "Reset hook"};
+    static const char *const LABELS[MENU_ITEMS] = {"Sound", "Auto-score", "Webhooks"};
     for (int i = 0; i < MENU_ITEMS; i++) {
-      Rect r = menuItem(i);
       bool on = menuValue(i);
-      button(r, on ? 0x00893Au : 0x333333u, "");
-      lcd.drawString(LABELS[i], r.x + r.w / 2, r.y + 19);
-      lcd.drawString(on ? "ON" : "OFF", r.x + r.w / 2, r.y + 42);
+      String label = String(LABELS[i]) + (on ? "  ON" : "  OFF");
+      button(menuItem(i), on ? 0x00893Au : 0x333333u, label.c_str());
     }
   } else {
     button(BTN_BACK, 0x555555u, "BACK");
     lcd.setTextDatum(lgfx::top_left);
-    lcd.setTextColor(TFT_WHITE);
+    lcd.setTextColor(WHITE);
     lcd.setTextSize(2);
     lcd.setCursor(0, 48);
     lcd.printf(" %s\n  %s\n\n", netOnline() ? "Connected to" : "Join this Wi-Fi:", netName().c_str());
@@ -284,9 +295,9 @@ static void takeGoal(Side s) {
 }
 
 // Touch areas on the score screen: larger than the buttons, to be easy to hit.
-static const Rect HIT_PLUS[2] = {{0, 0, 130, 62}, {190, 0, 130, 62}};
-static const Rect HIT_MINUS[2] = {{0, 178, 130, 62}, {190, 178, 130, 62}};
-static const Rect HIT_RESET = {130, 40, 60, 80}, HIT_SETTINGS = {130, 120, 60, 80};
+static const Rect HIT_PLUS[2] = {{0, 0, 132, 62}, {188, 0, 132, 62}};
+static const Rect HIT_MINUS[2] = {{0, 178, 132, 62}, {188, 178, 132, 62}};
+static const Rect HIT_RESET = {132, 40, 56, 80}, HIT_SETTINGS = {132, 120, 56, 80};
 
 // False if the touch wasn't on anything.
 static bool tap(int x, int y) {
@@ -350,7 +361,7 @@ static void calibrate(bool force) {
   lcd.fillScreen(TFT_BLACK);
   lcd.setTextDatum(lgfx::middle_center);
   lcd.setTextSize(2);
-  lcd.setTextColor(TFT_WHITE);
+  lcd.setTextColor(WHITE);
   lcd.drawString("Touch each arrow tip", 160, 120);
   lcd.calibrateTouch(data, TFT_YELLOW, TFT_BLACK, 20);
   calib.putBytes("touch", data, sizeof data);

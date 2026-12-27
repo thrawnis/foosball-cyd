@@ -5,13 +5,13 @@ sensor in each goal.
 
 ## Using it
 
-- Black's score (white digits) is on the left, Yellow's (yellow digits) on the right.
-- Green **+** and red **-** above and below each score correct it by hand.
+- Black's score (shown in white) is on the left, Yellow's (in yellow) on the right.
+- **+** and **-** above and below each score correct it by hand.
 - First to 10 wins: a flashing outline appears round the winner's score and further goals are ignored until
   the score is reset (or corrected with **-**).
 - A button lights up white when a touch registers.
 - **RESET** asks for confirmation (and cancels itself after 10 seconds).
-- **SETTINGS** turns on and off: sound, auto-scoring (counting from the sensors) and each webhook.
+- **SETTINGS** turns on and off: sound, auto-scoring (counting from the sensors) and webhooks.
   **SETUP** there shows how to reach the setup page.
 
 On first start, touch the four arrow tips to calibrate the screen.
@@ -28,13 +28,19 @@ On first start, touch the four arrow tips to calibrate the screen.
 A sensor must pull its pin **low** when the ball breaks the beam (the pins have internal pull-ups). Keep
 the signal at 3.3 V: a 5 V output can damage the ESP32. A sensor can't score twice within 1.5 seconds.
 
-## Setup page (Wi-Fi and webhooks)
+## Wi-Fi
 
-1. Tap **SETTINGS**, then **SETUP**. Join the `Foosball-Setup` Wi-Fi with the password shown.
-2. Open `http://192.168.4.1` and log in as `admin` with the same password.
-3. Enter your Wi-Fi details and webhook URLs, then Save.
+Copy `include/secrets.example.h` to `include/secrets.h`, put your network in it and upload again. That
+file is git-ignored, so it isn't pushed.
 
-Once on your network, **SETUP** shows the board's new address.
+If the board can't join within 15 seconds, it starts its own `Foosball-Setup` hotspot. It tries your
+network again every 5 minutes while nobody is on the hotspot.
+
+## Setup page (webhooks and Wi-Fi)
+
+1. Tap **SETTINGS**, then **SETUP**, which shows the network, address and password to use.
+2. Open the address and log in as `admin` with that password.
+3. Enter your webhook URLs (and, if you like, a Wi-Fi network to use when `secrets.h` doesn't work), then Save.
 
 Each webhook (Black goal, Yellow goal, game won, score reset) is an HTTP `POST` with JSON:
 
