@@ -30,8 +30,8 @@ the signal at 3.3 V: a 5 V output can damage the ESP32. A sensor can't score twi
 
 ## Wi-Fi
 
-Copy `include/secrets.example.h` to `include/secrets.h`, put your network in it and upload again. That
-file is git-ignored, so it isn't pushed.
+Copy `include/secrets.example.h` to `include/secrets.h`, put your network and webhook URLs in it and upload
+again. That file is git-ignored, so it isn't pushed.
 
 If the board can't join within 15 seconds, it starts its own `Foosball-Setup` hotspot. It tries your
 network again every 5 minutes while nobody is on the hotspot.
@@ -40,7 +40,7 @@ network again every 5 minutes while nobody is on the hotspot.
 
 1. Tap **SETTINGS**, then **SETUP**, which shows the network, address and password to use.
 2. Open the address and log in as `admin` with that password.
-3. Enter your webhook URLs (and, if you like, a Wi-Fi network to use when `secrets.h` doesn't work), then Save.
+3. Enter any webhook URLs to use instead of the ones in `secrets.h` (and, if you like, a Wi-Fi network to use when `secrets.h` doesn't work), then Save.
 
 Each webhook (Black goal, Yellow goal, game won, score reset) is an HTTP `POST` with JSON:
 

@@ -13,6 +13,18 @@
 #define WIFI_SSID ""
 #define WIFI_PASSWORD ""
 #endif
+#ifndef WEBHOOK_BLACK_GOAL
+#define WEBHOOK_BLACK_GOAL ""
+#endif
+#ifndef WEBHOOK_YELLOW_GOAL
+#define WEBHOOK_YELLOW_GOAL ""
+#endif
+#ifndef WEBHOOK_WIN
+#define WEBHOOK_WIN ""
+#endif
+#ifndef WEBHOOK_RESET
+#define WEBHOOK_RESET ""
+#endif
 
 const char *const HOOK_NAMES[HOOK_COUNT] = {"Black goal", "Yellow goal", "Game won", "Score reset"};
 static const char *const HOOK_IDS[HOOK_COUNT] = {"black_goal", "yellow_goal", "win", "reset"};
@@ -59,12 +71,19 @@ void settingsSave() {
   }
 }
 
+// The URL from the setup page, or else the one from secrets.h.
+static String hookUrl(int i) {
+  static const char *const SECRET[HOOK_COUNT] = {WEBHOOK_BLACK_GOAL, WEBHOOK_YELLOW_GOAL, WEBHOOK_WIN,
+                                                 WEBHOOK_RESET};
+  return settings.hookUrl[i].length() ? settings.hookUrl[i] : String(SECRET[i]);
+}
+
 // Webhooks run on their own task so a slow server never freezes the scoreboard.
 static void hookTask(void *) {
   HookJob job;
   for (;;) {
     xQueueReceive(jobs, &job, portMAX_DELAY);
-    String url = settings.hookUrl[job.hook];
+    String url = hookUrl(job.hook);
     if (WiFi.status() != WL_CONNECTED || url.isEmpty()) {
       Serial.printf("hook %s skipped (%s)\n", HOOK_IDS[job.hook], url.isEmpty() ? "no URL" : "offline");
       continue;
@@ -121,7 +140,7 @@ static void handleRoot() {
                "button{padding:.7em 2em}</style><h1>Foosball setup</h1><form method=post action=/save><h2>Wi-Fi</h2>");
   p += "Network name<input type=text name=ssid value=\"" + esc(settings.ssid) + "\">";
   p += F("Password (leave empty to keep it)<input type=password name=pass><h2>Webhooks</h2>"
-         "<p>Each sends a POST with JSON: event, black, yellow. Leave one empty to skip it. "
+         "<p>Each sends a POST with JSON: event, black, yellow. An empty box uses the URL in secrets.h, if any. "
          "Turn them on with Webhooks on the scoreboard.</p>");
   for (int i = 0; i < HOOK_COUNT; i++) {
     p += String(HOOK_NAMES[i]) + "<input type=text name=url" + i + " placeholder=\"http://...\" value=\"" +
