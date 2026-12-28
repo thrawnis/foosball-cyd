@@ -148,8 +148,8 @@ struct Rect {
   bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 // Each score, with its + and -, is centred in its half of the screen.
-static const Rect PLUS[2] = {{22, 4, 108, 50}, {190, 4, 108, 50}};
-static const Rect MINUS[2] = {{22, 186, 108, 50}, {190, 186, 108, 50}};
+static const Rect PLUS[2] = {{46, 8, 60, 42}, {214, 8, 60, 42}};
+static const Rect MINUS[2] = {{46, 190, 60, 42}, {214, 190, 60, 42}};
 static const Rect SCOREBOX[2] = {{22, 60, 108, 120}, {190, 60, 108, 120}};
 static const Rect BTN_RESET = {135, 66, 50, 48}, BTN_SETTINGS = {135, 126, 50, 48};
 // uint32_t colours are 24-bit RGB here (LovyanGFX reads the TFT_ constants' type as 16-bit).
