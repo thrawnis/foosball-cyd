@@ -102,18 +102,25 @@ class Display : public lgfx::LGFX_Device {
 
 static Display lcd;
 static Game game;
+static Clock gameClock;
 static Preferences calib;
-enum Screen { SCORE, CONFIRM, MENU, INFO };
+enum Screen { SCORE, CONFIRM, MENU, INFO, CELEBRATE };
 static Screen screen = SCORE;
 static uint32_t screenSince = 0;
 static bool flashOn = false;
 static uint32_t lastFlash = 0;
+static int animSide = -1;  // whose new score is dropping in, -1 for nobody
+static uint32_t animStart = 0, lastFrame = 0, shownSeconds = 0;
 
 // ---- Sound ----
 struct Note { uint16_t hz, ms; };
 static const Note SND_TAP[] = {{1800, 30}, {0, 0}};
-static const Note SND_GOAL[] = {{784, 90}, {988, 90}, {1319, 180}, {0, 0}};
-static const Note SND_WIN[] = {{523, 150}, {659, 150}, {784, 150}, {1047, 300}, {784, 150}, {1047, 450}, {0, 0}};
+static const Note SND_GOAL[2][6] = {
+    {{784, 90}, {988, 90}, {1319, 180}, {0, 0}},
+    {{392, 110}, {1, 40}, {392, 110}, {587, 200}, {0, 0}}};
+static const Note SND_WIN[2][9] = {
+    {{523, 150}, {659, 150}, {784, 150}, {1047, 300}, {784, 150}, {1047, 450}, {0, 0}},
+    {{392, 200}, {392, 120}, {523, 200}, {392, 120}, {587, 200}, {784, 500}, {0, 0}}};
 static const Note *tune = nullptr;
 static uint32_t noteUntil = 0;
 
@@ -124,7 +131,7 @@ static void play(const Note *t) {
 }
 static void soundLoop() {
   if (!tune || millis() < noteUntil) return;
-  ledcWriteTone(0, tune->hz);
+  ledcWriteTone(0, tune->hz == 1 ? 0 : tune->hz);  // 1 Hz marks a pause
   if (!tune->hz) { tune = nullptr; return; }
   noteUntil = millis() + tune->ms;
   tune++;
@@ -192,37 +199,84 @@ static void flash(const Rect &r) {
 }
 
 // Large seven-segment digit, 46x96.
-static void digit(int x, int y, int d, uint32_t color) {
+static void digit(lgfx::LovyanGFX &g, int x, int y, int d, uint32_t color) {
   static const uint8_t SEG[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
   static const Rect R[7] = {{5, 0, 36, 11},  {35, 5, 11, 41}, {35, 50, 11, 41}, {5, 85, 36, 11},
                             {0, 50, 11, 41}, {0, 5, 11, 41},  {5, 43, 36, 11}};
   for (int i = 0; i < 7; i++)
-    if (SEG[d] & (1 << i)) lcd.fillRoundRect(x + R[i].x, y + R[i].y, R[i].w, R[i].h, 4, color);
+    if (SEG[d] & (1 << i)) g.fillRoundRect(x + R[i].x, y + R[i].y, R[i].w, R[i].h, 4, color);
 }
 
-static void drawOutline(int s, bool on) {
+static void drawOutline(lgfx::LovyanGFX &g, int x, int y, int s, bool on) {
   const Rect &b = SCOREBOX[s];
   for (int i = 0; i < 4; i++)
-    lcd.drawRoundRect(b.x + i, b.y + i, b.w - 2 * i, b.h - 2 * i, 10, on ? teamColor(s) : BLACK_RGB);
+    g.drawRoundRect(x + i, y + i, b.w - 2 * i, b.h - 2 * i, 10, on ? teamColor(s) : BLACK_RGB);
 }
 
-static void drawScore(int s) {
+static lgfx::LGFX_Sprite box(&lcd);
+
+// drop is how far above its place the number still is.
+static void drawScore(int s, int drop = 0, bool outline = false) {
   const Rect &b = SCOREBOX[s];
-  lcd.startWrite();
-  lcd.fillRect(b.x, b.y, b.w, b.h, TFT_BLACK);
-  int n = game.score[s], y = b.y + 12;
+  box.fillScreen(BLACK_RGB);
+  int n = game.score[s], y = 12 - drop;
   // Centre what is lit: a "1" only uses the right-hand edge of its digit.
   int tens = n / 10, ones = n % 10;
   int first = n >= 10 ? tens : ones;
   int skip = first == 1 ? 35 : 0;
   int width = (n >= 10 ? 56 : 0) + 46 - skip;
-  int x = b.x + (b.w - width) / 2 - skip;
+  int x = (b.w - width) / 2 - skip;
   if (n >= 10) {
-    digit(x, y, tens, teamColor(s));
+    digit(box, x, y, tens, teamColor(s));
     x += 56;
   }
-  digit(x, y, ones, teamColor(s));
-  if (game.winner() == s) drawOutline(s, flashOn);
+  digit(box, x, y, ones, teamColor(s));
+  if (outline || (game.winner() == s && flashOn)) drawOutline(box, 0, 0, s, true);
+  box.pushSprite(b.x, b.y);
+}
+
+// A ball beside the side that serves next.
+static void drawServe() {
+  for (int s = 0; s < 2; s++)
+    lcd.fillCircle(s == BLACK ? 11 : 309, 120, 7, game.server() == s ? teamColor(s) : BLACK_RGB);
+}
+
+static void drawClock() {
+  shownSeconds = gameClock.seconds(millis());
+  uint32_t t = min(shownSeconds, (uint32_t)5999);
+  char text[8];
+  snprintf(text, sizeof text, "%02u:%02u", (unsigned)(t / 60), (unsigned)(t % 60));
+  lcd.setFont(&fonts::Font0);
+  lcd.setTextSize(2);
+  lcd.setTextDatum(lgfx::middle_center);
+  lcd.setTextColor(gameClock.running ? WHITE : 0x777777u, BLACK_RGB);
+  lcd.drawString(text, 160, 24);
+  lcd.setTextColor(WHITE);
+}
+
+// ---- Winning celebration ----
+struct Confetti { int16_t x, y, speed; uint32_t color; };
+static Confetti confetti[70];
+
+static void startConfetti() {
+  static const uint32_t COLORS[] = {0xFF3030u, 0x30FF60u, 0x3080FFu, 0xFF40FFu, 0xFFFFFFu, 0xFFFF00u};
+  for (auto &c : confetti)
+    c = {(int16_t)random(316), (int16_t)-random(240), (int16_t)random(4, 10), COLORS[random(6)]};
+}
+
+static void confettiFrame(int winner) {
+  lcd.startWrite();
+  for (auto &c : confetti) {
+    lcd.fillRect(c.x, c.y, 5, 5, BLACK_RGB);
+    c.y += c.speed;
+    if (c.y > 240) c.y = -5;
+    lcd.fillRect(c.x, c.y, 5, 5, c.color);
+  }
+  lcd.setFont(&fonts::Font0);
+  lcd.setTextSize(4);
+  lcd.setTextDatum(lgfx::middle_center);
+  lcd.setTextColor(teamColor(winner));
+  lcd.drawString(winner == BLACK ? "BLACK WINS" : "YELLOW WINS", 160, 120);
   lcd.endWrite();
 }
 
@@ -261,6 +315,10 @@ static void drawScreen() {
     }
     drawResetButton();
     drawSettingsButton();
+    drawServe();
+    drawClock();
+  } else if (screen == CELEBRATE) {
+    // confettiFrame() draws it
   } else if (screen == CONFIRM) {
     lcd.setFont(&fonts::Font0);
     lcd.setTextSize(3);
@@ -294,6 +352,7 @@ static void drawScreen() {
 static void show(Screen s) {
   screen = s;
   screenSince = millis();
+  animSide = -1;
   drawScreen();
 }
 
@@ -302,33 +361,86 @@ static void addGoal(Side s) {
   if (!game.add(s)) return;
   int l = game.score[BLACK], r = game.score[YELLOW];
   netFireHook(s == BLACK ? HOOK_BLACK : HOOK_YELLOW, l, r);
+  gameClock.start(millis());
   if (game.winner() == s) {
     netFireHook(HOOK_WIN, l, r);
+    gameClock.stop(millis());
     flashOn = true;
     lastFlash = millis();
-    play(SND_WIN);
+    play(SND_WIN[s]);
+    if (screen == SCORE) {
+      startConfetti();
+      show(CELEBRATE);
+    }
   } else {
-    play(SND_GOAL);
+    play(SND_GOAL[s]);
+    if (screen == SCORE) {
+      if (animSide >= 0) drawScore(animSide);  // finish the other one
+      animSide = s;
+      animStart = millis();
+      drawServe();
+      drawClock();
+    }
   }
-  if (screen == SCORE) drawScore(s);
   Serial.printf("score %d-%d\n", l, r);
 }
 
 static void takeGoal(Side s) {
+  bool wasOver = game.winner() >= 0;
   if (!game.subtract(s)) return;
+  if (wasOver && game.winner() < 0) gameClock.start(millis());
   play(SND_TAP);
-  if (screen == SCORE) drawScore(s);
+  if (screen == SCORE) {
+    animSide = -1;
+    drawScore(BLACK);
+    drawScore(YELLOW);
+    drawServe();
+    drawClock();
+  }
   Serial.printf("score %d-%d\n", game.score[BLACK], game.score[YELLOW]);
+}
+
+static void animLoop() {
+  uint32_t now = millis();
+  if (now - lastFrame < 30) return;
+  if (screen == CELEBRATE) {
+    lastFrame = now;
+    if (now - screenSince > 3500) show(SCORE);
+    else confettiFrame(game.winner());
+  } else if (screen == SCORE && animSide >= 0) {
+    lastFrame = now;
+    uint32_t t = now - animStart;
+    if (t >= 800) {
+      drawScore(animSide);
+      animSide = -1;
+      return;
+    }
+    int drop = t < 250 ? 108 * (250 - t) / 250 : 0;
+    drawScore(animSide, drop, (t >= 250 && t < 400) || (t >= 550 && t < 700));
+  }
 }
 
 // Touch areas on the score screen: larger than the buttons, to be easy to hit.
 static const Rect HIT_PLUS[2] = {{0, 0, 132, 62}, {188, 0, 132, 62}};
 static const Rect HIT_MINUS[2] = {{0, 178, 132, 62}, {188, 178, 132, 62}};
+static const Rect HIT_CLOCK = {132, 0, 56, 40};
 static const Rect HIT_RESET = {132, 40, 56, 80}, HIT_SETTINGS = {132, 120, 56, 80};
 
 // False if the touch wasn't on anything.
 static bool tap(int x, int y) {
+  if (screen == CELEBRATE) {
+    show(SCORE);
+    return true;
+  }
   if (screen == SCORE) {
+    if (HIT_CLOCK.has(x, y)) {
+      if (game.winner() >= 0) return true;
+      if (gameClock.running) gameClock.stop(millis());
+      else gameClock.start(millis());
+      play(SND_TAP);
+      drawClock();
+      return true;
+    }
     for (int s = 0; s < 2; s++) {
       if (HIT_PLUS[s].has(x, y)) {
         flash(PLUS[s]);
@@ -349,6 +461,7 @@ static bool tap(int x, int y) {
     if (BTN_YES.has(x, y)) {
       flash(BTN_YES);
       game.reset();
+      gameClock.reset();
       netFireHook(HOOK_RESET, 0, 0);
       play(SND_TAP);
       show(SCORE);
@@ -440,6 +553,7 @@ void setup() {
   Serial.printf("panel=%s id=%06lx touch=%s\n", lcd.isSt7789 ? "ST7789" : "ILI9341", (unsigned long)lcd.id,
                 lcd.isCapacitive ? "capacitive" : "resistive");
   calibrate(false);
+  box.createSprite(SCOREBOX[0].w, SCOREBOX[0].h);
   onUpdate = showUpdate;
   netBegin();
   for (int s = 0; s < 2; s++) pinMode(PIN_GOAL[s], INPUT_PULLUP);
@@ -476,9 +590,12 @@ void loop() {
   if (screen == SCORE && game.winner() >= 0 && millis() - lastFlash > 400) {
     lastFlash = millis();
     flashOn = !flashOn;
-    drawOutline(game.winner(), flashOn);
+    drawOutline(lcd, SCOREBOX[game.winner()].x, SCOREBOX[game.winner()].y, game.winner(), flashOn);
   }
 
+  if (screen == SCORE && gameClock.seconds(millis()) != shownSeconds) drawClock();
+
+  animLoop();
   serialLoop();
   soundLoop();
   netLoop();

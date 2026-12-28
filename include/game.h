@@ -1,11 +1,14 @@
-// Scoring rules, free of hardware so they can be tested on a PC (test/test_game.cpp).
+// Scoring rules and the game clock, free of hardware so they can be tested on a PC (test/test_game.cpp).
 #pragma once
+#include <stdint.h>
 
 constexpr int WIN_SCORE = 10;
 enum Side { BLACK = 0, YELLOW = 1 };  // Black is on the left of the screen
 
 struct Game {
   int score[2] = {0, 0};
+  uint8_t history[2 * WIN_SCORE] = {};  // who scored each point, in order
+  int goals = 0;
 
   // -1 while nobody has won.
   int winner() const {
@@ -13,16 +16,40 @@ struct Game {
     if (score[YELLOW] >= WIN_SCORE) return YELLOW;
     return -1;
   }
+  // Who serves next: the side just scored on. -1 before the first goal and after a win.
+  int server() const { return goals == 0 || winner() >= 0 ? -1 : 1 - history[goals - 1]; }
   // False if the game is already over.
   bool add(Side s) {
     if (winner() >= 0) return false;
     score[s]++;
+    history[goals++] = s;
     return true;
   }
+  // Takes back that side's latest goal.
   bool subtract(Side s) {
     if (score[s] == 0) return false;
     score[s]--;
+    int i = goals - 1;
+    while (history[i] != s) i--;
+    for (; i < goals - 1; i++) history[i] = history[i + 1];
+    goals--;
     return true;
   }
-  void reset() { score[BLACK] = score[YELLOW] = 0; }
+  void reset() { score[BLACK] = score[YELLOW] = goals = 0; }
+};
+
+struct Clock {
+  uint32_t total = 0, since = 0;
+  bool running = false;
+
+  void start(uint32_t now) {
+    if (!running) since = now;
+    running = true;
+  }
+  void stop(uint32_t now) {
+    if (running) total += now - since;
+    running = false;
+  }
+  void reset() { total = 0; running = false; }
+  uint32_t seconds(uint32_t now) const { return (total + (running ? now - since : 0)) / 1000; }
 };

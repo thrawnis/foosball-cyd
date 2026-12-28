@@ -10,6 +10,11 @@ sensor in each goal.
 - First to 10 wins: a flashing outline appears round the winner's score and further goals are ignored until
   the score is reset (or corrected with **-**).
 - A button lights up white when a touch registers.
+- A ball beside a score shows who serves next: the side just scored on.
+- The game timer at the top starts with the first goal (or when tapped), and stops when someone wins. Tap it
+  to pause or carry on.
+- Each goal drops the new score into place with that team's sound. A win plays its own tune with confetti;
+  tap to skip it.
 - The circular arrow (**RESET**) asks for confirmation (and cancels itself after 10 seconds).
 - The gear (**SETTINGS**) turns on and off: sound, auto-scoring (counting from the sensors) and webhooks.
   **SETUP** there shows how to reach the setup page.
