@@ -533,9 +533,9 @@ static void serialLoop() {
     else if (sscanf(line.c_str(), "tap %d %d", &x, &y) == 2) tap(x, y);
     else if (line == "calibrate") { calibrate(true); show(SCORE); }
     else if (line == "status")
-      Serial.printf("panel=%s id=%06lx touch=%s screen=%d score=%d-%d sound=%d auto=%d online=%d ip=%s heap=%lu\n",
+      Serial.printf("panel=%s id=%06lx touch=%s screen=%d score=%d-%d sound=%d auto=%d hooks=%d online=%d ip=%s heap=%lu\n",
                     lcd.isSt7789 ? "ST7789" : "ILI9341", (unsigned long)lcd.id, lcd.isCapacitive ? "capacitive" : "resistive",
-                    screen, game.score[BLACK], game.score[YELLOW], settings.sound, settings.autoScore, netOnline(),
+                    screen, game.score[BLACK], game.score[YELLOW], settings.sound, settings.autoScore, settings.hooks, netOnline(),
                     netAddress().c_str(), (unsigned long)ESP.getFreeHeap());
     line = "";
   }
