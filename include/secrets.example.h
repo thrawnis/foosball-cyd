@@ -5,6 +5,9 @@
 #define WIFI_SSID ""
 #define WIFI_PASSWORD ""
 
+// One URL for every event. A per-event URL below, if filled in, is used instead for that event.
+#define WEBHOOK_URL ""
+
 // Webhook URLs, such as "http://192.168.1.10:8123/api/webhook/goal". Leave one empty to skip it.
 #define WEBHOOK_BLACK_GOAL ""
 #define WEBHOOK_YELLOW_GOAL ""

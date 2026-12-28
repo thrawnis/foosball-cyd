@@ -68,11 +68,14 @@ board (port 80). Needs `curl`.
 Each webhook (Black goal, Yellow goal, game won, score reset) is an HTTP `POST` with JSON:
 
 ```json
-{"event": "black_goal", "team": "black", "sound": "on", "black": 3, "yellow": 2}
+{"event": "black_goal", "team": "black", "win": "none", "reset": "no", "sound": "on", "black": 3, "yellow": 2}
 ```
 
-Events are `black_goal`, `yellow_goal`, `win` and `reset`. `team` is who scored or won (not sent with `reset`), and
-`sound` is the scoreboard's Sound switch. A goal added with **+** fires them too; **-** does
+Events are `black_goal`, `yellow_goal`, `win` and `reset`. `team` is who scored or won (`none` on a reset),
+`win` is the winner on a `win` event and `none` otherwise, `reset` is `yes` on a reset, and `sound` is the
+scoreboard's Sound switch. The winning goal sends two calls: the goal, then `win`.
+
+Set `WEBHOOK_URL` in `secrets.h` to send everything to one address. A goal added with **+** fires them too; **-** does
 not. HTTPS works, but the server's certificate is not checked.
 
 ## Building

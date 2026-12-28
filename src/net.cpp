@@ -17,6 +17,9 @@
 #ifndef OTA_PASSWORD
 #define OTA_PASSWORD ""
 #endif
+#ifndef WEBHOOK_URL
+#define WEBHOOK_URL ""
+#endif
 #ifndef WEBHOOK_BLACK_GOAL
 #define WEBHOOK_BLACK_GOAL ""
 #endif
@@ -76,11 +79,12 @@ void settingsSave() {
   }
 }
 
-// The URL from the setup page, or else the one from secrets.h.
+// The URL from the setup page, else the event's own in secrets.h, else the one for all events.
 static String hookUrl(int i) {
   static const char *const SECRET[HOOK_COUNT] = {WEBHOOK_BLACK_GOAL, WEBHOOK_YELLOW_GOAL, WEBHOOK_WIN,
                                                  WEBHOOK_RESET};
-  return settings.hookUrl[i].length() ? settings.hookUrl[i] : String(SECRET[i]);
+  if (settings.hookUrl[i].length()) return settings.hookUrl[i];
+  return String(SECRET[i][0] ? SECRET[i] : WEBHOOK_URL);
 }
 
 // Webhooks run on their own task so a slow server never freezes the scoreboard.
@@ -97,11 +101,13 @@ static void hookTask(void *) {
     doc["event"] = HOOK_IDS[job.hook];
     doc["black"] = job.black;
     doc["yellow"] = job.yellow;
-    // Extra details for automations: add more here.
-    if (job.hook != HOOK_RESET) {  // who scored, or who won
-      bool black = job.hook == HOOK_BLACK || (job.hook == HOOK_WIN && job.black > job.yellow);
-      doc["team"] = black ? "black" : "yellow";
-    }
+    // Extra details for automations: add more here. Every call has every field.
+    const char *winner = job.black > job.yellow ? "black" : "yellow";
+    doc["team"] = job.hook == HOOK_RESET ? "none"
+                  : job.hook == HOOK_WIN ? winner
+                  : job.hook == HOOK_BLACK ? "black" : "yellow";
+    doc["win"] = job.hook == HOOK_WIN ? winner : "none";
+    doc["reset"] = job.hook == HOOK_RESET ? "yes" : "no";
     doc["sound"] = settings.sound ? "on" : "off";  // the scoreboard's Sound switch
     String body;
     serializeJson(doc, body);
@@ -151,7 +157,7 @@ static void handleRoot() {
                "button{padding:.7em 2em}</style><h1>Foosball setup</h1><form method=post action=/save><h2>Wi-Fi</h2>");
   p += "Network name<input type=text name=ssid value=\"" + esc(settings.ssid) + "\">";
   p += F("Password (leave empty to keep it)<input type=password name=pass><h2>Webhooks</h2>"
-         "<p>Each sends a POST with JSON: event, team, sound, black, yellow. An empty box uses the URL in secrets.h, if any. "
+         "<p>Each sends a POST with JSON: event, team, win, reset, sound, black, yellow. An empty box uses the URL in secrets.h, if any. "
          "Turn them on with Webhooks on the scoreboard.</p>");
   for (int i = 0; i < HOOK_COUNT; i++) {
     p += String(HOOK_NAMES[i]) + "<input type=text name=url" + i + " placeholder=\"http://...\" value=\"" +
