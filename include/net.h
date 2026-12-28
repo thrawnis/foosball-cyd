@@ -16,6 +16,8 @@ extern Settings settings;
 
 void settingsLoad();
 void settingsSave();
+// Called when an update over Wi-Fi starts (true) or fails (false).
+extern void (*onUpdate)(bool running);
 void netBegin();
 void netLoop();
 void netFireHook(Hook hook, int black, int yellow);  // returns at once

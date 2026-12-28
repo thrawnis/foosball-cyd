@@ -36,6 +36,24 @@ again. That file is git-ignored, so it isn't pushed.
 If the board can't join within 15 seconds, it starts its own `Foosball-Setup` hotspot. It tries your
 network again every 5 minutes while nobody is on the hotspot.
 
+## Updating over Wi-Fi
+
+Set `OTA_PASSWORD` in `secrets.h` and upload once over USB. After that:
+
+```sh
+pio run -e ota -t upload
+```
+
+If `foosball.local` isn't found (on another subnet, say), put the board's address in `local.ini`:
+
+```ini
+[local]
+ota_address = 192.168.1.50
+```
+
+Only the computer needs to reach the
+board (port 80). Needs `curl`.
+
 ## Setup page (webhooks and Wi-Fi)
 
 1. Tap **SETTINGS**, then **SETUP**, which shows the network, address and password to use.

@@ -2,6 +2,7 @@
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
+#include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -12,6 +13,9 @@
 #ifndef WIFI_SSID
 #define WIFI_SSID ""
 #define WIFI_PASSWORD ""
+#endif
+#ifndef OTA_PASSWORD
+#define OTA_PASSWORD ""
 #endif
 #ifndef WEBHOOK_BLACK_GOAL
 #define WEBHOOK_BLACK_GOAL ""
@@ -31,6 +35,7 @@ static const char *const HOOK_IDS[HOOK_COUNT] = {"black_goal", "yellow_goal", "w
 static const char *const AP_NAME = "Foosball-Setup";
 
 Settings settings;
+void (*onUpdate)(bool) = [](bool) {};
 static Preferences prefs;
 static WebServer server(80);
 static String password;
@@ -225,16 +230,55 @@ static void wifiLoop() {
   }
 }
 
+// Updates over Wi-Fi: tools/ota_upload.py sends the new firmware to /update. Off
+// unless secrets.h sets a password.
+static bool updateAllowed = false, updateOk = false;
+
+static bool updateAuth() {
+  return strlen(OTA_PASSWORD) && !server.header("Origin").length() && server.authenticate("ota", OTA_PASSWORD);
+}
+
+static void handleUpdateData() {
+  // The library also calls this for requests with no file, when there is no upload() to read.
+  if (!server.header("Content-Type").startsWith("multipart/")) return;
+  HTTPUpload &up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    updateOk = false;
+    updateAllowed = updateAuth();
+    if (!updateAllowed) return;
+    onUpdate(true);
+    Update.begin(UPDATE_SIZE_UNKNOWN);
+  } else if (!updateAllowed) {
+    return;
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (!Update.hasError()) Update.write(up.buf, up.currentSize);
+  } else if (up.status == UPLOAD_FILE_END) {
+    updateOk = Update.end(true);  // checks the image before switching to it
+    if (!updateOk) onUpdate(false);
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    onUpdate(false);
+  }
+}
+
+static void handleUpdateDone() {
+  if (!updateAuth()) return server.requestAuthentication();
+  server.send(updateOk ? 200 : 500, "text/plain", updateOk ? "OK" : "Update failed");
+  if (updateOk) restartAt = millis() + 1000;
+  updateOk = false;
+}
+
 void netBegin() {
   jobs = xQueueCreate(8, sizeof(HookJob));
   xTaskCreatePinnedToCore(hookTask, "hooks", 10240, nullptr, 1, nullptr, 0);
   WiFi.persistent(false);
   WiFi.setHostname("foosball");
   join(0);
-  static const char *headers[] = {"Origin"};
-  server.collectHeaders(headers, 1);
+  static const char *headers[] = {"Origin", "Content-Type"};
+  server.collectHeaders(headers, 2);
   server.on("/", HTTP_GET, handleRoot);
   server.on("/save", HTTP_POST, handleSave);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateData);
   server.begin();
 }
 

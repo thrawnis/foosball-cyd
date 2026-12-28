@@ -377,6 +377,18 @@ static bool tap(int x, int y) {
   return false;
 }
 
+static void showUpdate(bool running) {
+  tune = nullptr;
+  ledcWriteTone(0, 0);
+  if (!running) return show(SCORE);
+  lcd.fillScreen(BLACK_RGB);
+  lcd.setFont(&fonts::Font0);
+  lcd.setTextSize(3);
+  lcd.setTextDatum(lgfx::middle_center);
+  lcd.setTextColor(WHITE);
+  lcd.drawString("Updating...", 160, 120);
+}
+
 // Resistive panels vary, so ask for four taps once and remember them.
 static void calibrate(bool force) {
   if (lcd.isCapacitive) return;
@@ -428,6 +440,7 @@ void setup() {
   Serial.printf("panel=%s id=%06lx touch=%s\n", lcd.isSt7789 ? "ST7789" : "ILI9341", (unsigned long)lcd.id,
                 lcd.isCapacitive ? "capacitive" : "resistive");
   calibrate(false);
+  onUpdate = showUpdate;
   netBegin();
   for (int s = 0; s < 2; s++) pinMode(PIN_GOAL[s], INPUT_PULLUP);
   attachInterrupt(PIN_GOAL[BLACK], isrBlack, FALLING);
