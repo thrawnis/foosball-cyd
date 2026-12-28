@@ -68,10 +68,11 @@ board (port 80). Needs `curl`.
 Each webhook (Black goal, Yellow goal, game won, score reset) is an HTTP `POST` with JSON:
 
 ```json
-{"event": "black_goal", "black": 3, "yellow": 2}
+{"event": "black_goal", "team": "black", "sound": "on", "black": 3, "yellow": 2}
 ```
 
-Events are `black_goal`, `yellow_goal`, `win` and `reset`. A goal added with **+** fires them too; **-** does
+Events are `black_goal`, `yellow_goal`, `win` and `reset`. `team` is who scored or won (not sent with `reset`), and
+`sound` is the scoreboard's Sound switch. A goal added with **+** fires them too; **-** does
 not. HTTPS works, but the server's certificate is not checked.
 
 ## Building
