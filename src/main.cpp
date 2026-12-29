@@ -563,7 +563,9 @@ static bool tap(int x, int y) {
 // The incoming webhook: does what the matching button does, lighting it up as a touch would.
 static RemoteResult remote(Action action) {
   bool changed = false;
-  if (action <= ACT_YELLOW_DOWN) {
+  if (action == ACT_STATUS) {
+    // only reads
+  } else if (action <= ACT_YELLOW_DOWN) {
     Side s = action == ACT_BLACK_UP || action == ACT_BLACK_DOWN ? BLACK : YELLOW;
     bool up = action == ACT_BLACK_UP || action == ACT_YELLOW_UP;
     changed = up ? game.winner() < 0 : game.score[s] > 0;
@@ -596,7 +598,7 @@ static RemoteResult remote(Action action) {
       else if (screen == SCORE) drawSettingsButton();
     }
   }
-  return {changed, game.score[BLACK], game.score[YELLOW]};
+  return {changed, game, gameClock.seconds(millis()), gameClock.running};
 }
 
 static void showUpdate(bool running) {

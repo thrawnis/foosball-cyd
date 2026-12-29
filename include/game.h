@@ -6,10 +6,10 @@
 // What the incoming webhook can do.
 enum Action {
   ACT_BLACK_UP, ACT_BLACK_DOWN, ACT_YELLOW_UP, ACT_YELLOW_DOWN, ACT_RESET,
-  ACT_SOUND_TOGGLE, ACT_SOUND_ON, ACT_SOUND_OFF, ACT_NONE
+  ACT_SOUND_TOGGLE, ACT_SOUND_ON, ACT_SOUND_OFF, ACT_STATUS, ACT_NONE
 };
 static const char *const ACTION_NAMES[ACT_NONE] = {
-    "black_up", "black_down", "yellow_up", "yellow_down", "reset", "sound_toggle", "sound_on", "sound_off"};
+    "black_up", "black_down", "yellow_up", "yellow_down", "reset", "sound_toggle", "sound_on", "sound_off", "status"};
 
 // ACT_NONE for anything that isn't exactly one of the names.
 inline Action parseAction(const char *name) {

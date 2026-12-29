@@ -101,12 +101,14 @@ The body is `{"action": "black_up"}` (a form field or `?action=black_up` work to
 | `black_down`, `yellow_down` | that side's **-** |
 | `reset` | **RESET** and then **YES** (it doesn't ask) |
 | `sound_toggle`, `sound_on`, `sound_off` | tapping the volume in Settings |
+| `status` | nothing: it only replies (a `GET` of the address does the same) |
 
 The button lights up as if touched. From another screen, a score or reset goes back to the score screen
-first. The reply says whether anything changed (`+` does nothing once a game is won, `-` nothing at 0):
+first. The reply says how the game stands (`time` is the timer in seconds) and whether anything changed (`+` does nothing once a game is won, `-` nothing at 0):
 
 ```json
-{"changed": true, "black": 1, "yellow": 0, "sound": "on", "webhooks": "off"}
+{"changed": true, "black": 1, "yellow": 0, "winner": "none", "time": 42, "running": true, "sound": "on", "volume": 50,
+ "webhooks": "off"}
 ```
 
 It works whether or not **Webhooks** is on; that switch is for the calls the scoreboard sends. Those are sent

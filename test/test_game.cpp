@@ -51,6 +51,7 @@ int main() {
 
   for (int i = 0; i < ACT_NONE; i++) assert(parseAction(ACTION_NAMES[i]) == i);
   assert(parseAction("black_up") == ACT_BLACK_UP && parseAction("sound_off") == ACT_SOUND_OFF);
+  assert(parseAction("status") == ACT_STATUS);
   assert(parseAction("") == ACT_NONE && parseAction("black") == ACT_NONE && parseAction("RESET") == ACT_NONE);
 
   Game saved;

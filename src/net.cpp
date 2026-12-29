@@ -42,7 +42,7 @@ static const char *const AP_NAME = "Foosball-Setup";
 
 Settings settings;
 void (*onUpdate)(bool) = [](bool) {};
-RemoteResult (*onRemote)(Action) = [](Action) { return RemoteResult{false, 0, 0}; };
+RemoteResult (*onRemote)(Action) = [](Action) { return RemoteResult{}; };
 static String hookKey;  // the secret in the incoming webhook's address
 static Preferences prefs;
 static WebServer server(80);
@@ -219,6 +219,27 @@ static void handleSave() {
   if (wifiChanged) restartAt = millis() + 1000;
 }
 
+static void reply(Action action) {
+  RemoteResult r = onRemote(action);
+  int w = r.game.winner();
+  JsonDocument out;
+  out["changed"] = r.changed;
+  out["black"] = r.game.score[BLACK];
+  out["yellow"] = r.game.score[YELLOW];
+  out["winner"] = w < 0 ? "none" : w == BLACK ? "black" : "yellow";
+  out["time"] = r.seconds;
+  out["running"] = r.running;
+  out["sound"] = settings.sound ? "on" : "off";
+  out["volume"] = settings.sound ? settings.volume.level : 0;
+  out["webhooks"] = settings.hooks ? "on" : "off";
+  String body;
+  serializeJson(out, body);
+  server.send(200, "application/json", body);
+}
+
+// A GET of the incoming webhook's address only reads, so it's safe to poll.
+static void handleStatus() { reply(ACT_STATUS); }
+
 // The incoming webhook. The action is JSON ({"action": "reset"}), a form field or ?action=reset.
 static void handleHook() {
   String name = server.arg("action");
@@ -227,20 +248,11 @@ static void handleHook() {
     if (!deserializeJson(in, server.arg("plain"))) name = in["action"] | "";
   }
   Action action = parseAction(name.c_str());
-  JsonDocument out;
   if (action == ACT_NONE) {
-    out["error"] = "unknown action";
+    server.send(400, "application/json", "{\"error\":\"unknown action\"}");
   } else {
-    RemoteResult r = onRemote(action);
-    out["changed"] = r.changed;
-    out["black"] = r.black;
-    out["yellow"] = r.yellow;
-    out["sound"] = settings.sound ? "on" : "off";
-    out["webhooks"] = settings.hooks ? "on" : "off";
+    reply(action);
   }
-  String body;
-  serializeJson(out, body);
-  server.send(action == ACT_NONE ? 400 : 200, "application/json", body);
   Serial.printf("remote %s\n", action == ACT_NONE ? "unknown" : ACTION_NAMES[action]);
 }
 
@@ -346,6 +358,7 @@ void netBegin() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/save", HTTP_POST, handleSave);
   server.on("/hook/" + hookKey, HTTP_POST, handleHook);
+  server.on("/hook/" + hookKey, HTTP_GET, handleStatus);
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateData);
   server.begin();
 }
