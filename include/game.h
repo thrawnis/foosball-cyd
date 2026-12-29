@@ -1,6 +1,22 @@
 // Scoring rules and the game clock, free of hardware so they can be tested on a PC (test/test_game.cpp).
 #pragma once
 #include <stdint.h>
+#include <string.h>
+
+// What the incoming webhook can do.
+enum Action {
+  ACT_BLACK_UP, ACT_BLACK_DOWN, ACT_YELLOW_UP, ACT_YELLOW_DOWN, ACT_RESET,
+  ACT_SOUND_TOGGLE, ACT_SOUND_ON, ACT_SOUND_OFF, ACT_NONE
+};
+static const char *const ACTION_NAMES[ACT_NONE] = {
+    "black_up", "black_down", "yellow_up", "yellow_down", "reset", "sound_toggle", "sound_on", "sound_off"};
+
+// ACT_NONE for anything that isn't exactly one of the names.
+inline Action parseAction(const char *name) {
+  for (int i = 0; i < ACT_NONE; i++)
+    if (!strcmp(name, ACTION_NAMES[i])) return (Action)i;
+  return ACT_NONE;
+}
 
 constexpr int WIN_SCORE = 10;
 enum Side { BLACK = 0, YELLOW = 1 };  // Black is on the left of the screen

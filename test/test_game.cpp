@@ -49,6 +49,10 @@ int main() {
   v.set(50);
   assert(v.level == 0);
 
+  for (int i = 0; i < ACT_NONE; i++) assert(parseAction(ACTION_NAMES[i]) == i);
+  assert(parseAction("black_up") == ACT_BLACK_UP && parseAction("sound_off") == ACT_SOUND_OFF);
+  assert(parseAction("") == ACT_NONE && parseAction("black") == ACT_NONE && parseAction("RESET") == ACT_NONE);
+
   Clock c;
   assert(c.seconds(5000) == 0);
   c.start(1000);

@@ -436,6 +436,15 @@ static void takeGoal(Side s) {
   Serial.printf("score %d-%d\n", game.score[BLACK], game.score[YELLOW]);
 }
 
+static void resetGame() {
+  game.reset();
+  gameClock.reset();
+  netFireHook(HOOK_RESET, 0, 0);
+  play(SND_TAP);
+  show(SCORE);
+  Serial.println("score 0-0");
+}
+
 static void animLoop() {
   uint32_t now = millis();
   if (now - lastFrame < 30) return;
@@ -523,12 +532,7 @@ static bool tap(int x, int y) {
   } else if (screen == CONFIRM) {
     if (BTN_YES.has(x, y)) {
       flash(BTN_YES);
-      game.reset();
-      gameClock.reset();
-      netFireHook(HOOK_RESET, 0, 0);
-      play(SND_TAP);
-      show(SCORE);
-      Serial.println("score 0-0");
+      resetGame();
       return true;
     }
     if (BTN_NO.has(x, y)) { flash(BTN_NO); play(SND_TAP); show(SCORE); return true; }
@@ -552,6 +556,47 @@ static bool tap(int x, int y) {
     return true;
   }
   return false;
+}
+
+// The incoming webhook: does what the matching button does, lighting it up as a touch would.
+static RemoteResult remote(Action action) {
+  bool changed = false;
+  if (action <= ACT_YELLOW_DOWN) {
+    Side s = action == ACT_BLACK_UP || action == ACT_BLACK_DOWN ? BLACK : YELLOW;
+    bool up = action == ACT_BLACK_UP || action == ACT_YELLOW_UP;
+    changed = up ? game.winner() < 0 : game.score[s] > 0;
+    if (changed) {
+      if (screen != SCORE) show(SCORE);
+      flash(up ? PLUS[s] : MINUS[s]);
+      if (up) {
+        drawPlus(s);
+        addGoal(s);
+      } else {
+        drawMinus(s);
+        takeGoal(s);
+      }
+    }
+  } else if (action == ACT_RESET) {
+    changed = true;  // no "are you sure": whoever sent this can't answer it
+    if (screen != SCORE) show(SCORE);
+    flash(BTN_RESET);
+    resetGame();
+  } else {
+    bool on = action == ACT_SOUND_TOGGLE ? !settings.sound : action == ACT_SOUND_ON;
+    changed = on != settings.sound;
+    if (changed) {
+      // The volume itself in Settings, else the gear that leads there.
+      if (screen == MENU) flash(volumeToggle());
+      else if (screen == SCORE) flash(BTN_SETTINGS);
+      settings.sound = on;
+      if (!on) { tune = nullptr; ledcWriteTone(0, 0); }  // cut off anything playing
+      settingsSave();
+      play(SND_TAP);
+      if (screen == MENU) drawScreen();
+      else if (screen == SCORE) drawSettingsButton();
+    }
+  }
+  return {changed, game.score[BLACK], game.score[YELLOW]};
 }
 
 static void showUpdate(bool running) {
@@ -620,6 +665,7 @@ void setup() {
   calibrate(false);
   box.createSprite(SCOREBOX[0].w, SCOREBOX[0].h);
   onUpdate = showUpdate;
+  onRemote = remote;
   netBegin();
   for (int s = 0; s < 2; s++) pinMode(PIN_GOAL[s], INPUT_PULLUP);
   attachInterrupt(PIN_GOAL[BLACK], isrBlack, FALLING);

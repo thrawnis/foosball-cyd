@@ -84,6 +84,41 @@ Assistant, divide it by 100 for a media player's `volume_level`). The winning go
 Set `WEBHOOK_URL` in `secrets.h` to send everything to one address. A goal added with **+** fires them too; **-** does
 not. HTTPS works, but the server's certificate is not checked.
 
+## Incoming webhook
+
+Other things can work the scoreboard by sending a `POST` to `http://foosball.local/hook/KEY`. The setup page
+shows the whole address. `KEY` is `HOOK_KEY` from `secrets.h`, or one the scoreboard makes up. Anyone with
+the address can change the score, so keep it private; it is sent unencrypted over your network.
+
+The body is `{"action": "black_up"}` (a form field or `?action=black_up` work too):
+
+| Action | Same as |
+| --- | --- |
+| `black_up`, `yellow_up` | that side's **+** |
+| `black_down`, `yellow_down` | that side's **-** |
+| `reset` | **RESET** and then **YES** (it doesn't ask) |
+| `sound_toggle`, `sound_on`, `sound_off` | tapping the volume in Settings |
+
+The button lights up as if touched. From another screen, a score or reset goes back to the score screen
+first. The reply says whether anything changed (`+` does nothing once a game is won, `-` nothing at 0):
+
+```json
+{"changed": true, "black": 1, "yellow": 0, "sound": "on", "webhooks": "off"}
+```
+
+It works whether or not **Webhooks** is on; that switch is for the calls the scoreboard sends. Those are sent
+for remote actions as for touches, so **don't have an automation answer a goal call with `black_up` or
+`yellow_up`**: it would score forever. In Home Assistant:
+
+```yaml
+rest_command:
+  foosball:
+    url: "http://foosball.local/hook/KEY"
+    method: post
+    content_type: "application/json"
+    payload: '{"action": "{{ action }}"}'
+```
+
 ## Building
 
 Needs [PlatformIO](https://platformio.org/):

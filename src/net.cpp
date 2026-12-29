@@ -17,6 +17,9 @@
 #ifndef OTA_PASSWORD
 #define OTA_PASSWORD ""
 #endif
+#ifndef HOOK_KEY
+#define HOOK_KEY ""
+#endif
 #ifndef WEBHOOK_URL
 #define WEBHOOK_URL ""
 #endif
@@ -39,6 +42,8 @@ static const char *const AP_NAME = "Foosball-Setup";
 
 Settings settings;
 void (*onUpdate)(bool) = [](bool) {};
+RemoteResult (*onRemote)(Action) = [](Action) { return RemoteResult{false, 0, 0}; };
+static String hookKey;  // the secret in the incoming webhook's address
 static Preferences prefs;
 static WebServer server(80);
 static String password;
@@ -67,6 +72,15 @@ void settingsLoad() {
   if (password.length() < 8) {
     password = String(10000000 + esp_random() % 90000000);
     prefs.putString("key", password);
+  }
+  // The key in secrets.h, else one made up on first start.
+  hookKey = HOOK_KEY;
+  if (hookKey.isEmpty()) hookKey = prefs.getString("hookkey", "");
+  if (hookKey.isEmpty()) {
+    char made[17];
+    snprintf(made, sizeof made, "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+    hookKey = made;
+    prefs.putString("hookkey", hookKey);
   }
 }
 
@@ -173,7 +187,12 @@ static void handleRoot() {
     p += String(HOOK_NAMES[i]) + "<input type=text name=url" + i + " placeholder=\"http://...\" value=\"" +
          esc(settings.hookUrl[i]) + "\">";
   }
-  p += F("<button>Save</button></form>");
+  p += F("<button>Save</button></form><h2>Incoming webhook</h2><p>POST to this address to work the scoreboard. "
+         "Keep it private.</p><p style='word-break:break-all'><code>");
+  p += "http://" + esc(server.hostHeader()) + "/hook/" + esc(hookKey);
+  p += F("</code></p><p>with <code>{\"action\": \"black_up\"}</code>. Actions:");
+  for (int i = 0; i < ACT_NONE; i++) p += String(" ") + ACTION_NAMES[i];
+  p += F(".</p>");
   server.send(200, "text/html", p);
 }
 
@@ -198,6 +217,31 @@ static void handleSave() {
   server.send(200, "text/html", wifiChanged ? "Saved. Restarting to join the network."
                                             : "Saved. <a href=/>Back</a>");
   if (wifiChanged) restartAt = millis() + 1000;
+}
+
+// The incoming webhook. The action is JSON ({"action": "reset"}), a form field or ?action=reset.
+static void handleHook() {
+  String name = server.arg("action");
+  if (name.isEmpty()) {
+    JsonDocument in;
+    if (!deserializeJson(in, server.arg("plain"))) name = in["action"] | "";
+  }
+  Action action = parseAction(name.c_str());
+  JsonDocument out;
+  if (action == ACT_NONE) {
+    out["error"] = "unknown action";
+  } else {
+    RemoteResult r = onRemote(action);
+    out["changed"] = r.changed;
+    out["black"] = r.black;
+    out["yellow"] = r.yellow;
+    out["sound"] = settings.sound ? "on" : "off";
+    out["webhooks"] = settings.hooks ? "on" : "off";
+  }
+  String body;
+  serializeJson(out, body);
+  server.send(action == ACT_NONE ? 400 : 200, "application/json", body);
+  Serial.printf("remote %s\n", action == ACT_NONE ? "unknown" : ACTION_NAMES[action]);
 }
 
 // Networks to try in turn: the one in secrets.h, then the one from the setup page.
@@ -301,6 +345,7 @@ void netBegin() {
   server.collectHeaders(headers, 2);
   server.on("/", HTTP_GET, handleRoot);
   server.on("/save", HTTP_POST, handleSave);
+  server.on("/hook/" + hookKey, HTTP_POST, handleHook);
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateData);
   server.begin();
 }

@@ -7,6 +7,9 @@
 
 // One URL for every event. A per-event URL below, if filled in, is used instead for that event.
 #define WEBHOOK_URL ""
+// The secret at the end of the incoming webhook's address (letters and digits). Leave it empty and the
+// scoreboard makes one up; the setup page shows the address.
+#define HOOK_KEY ""
 
 // Webhook URLs, such as "http://192.168.1.10:8123/api/webhook/goal". Leave one empty to skip it.
 #define WEBHOOK_BLACK_GOAL ""
