@@ -103,6 +103,16 @@ int main() {
   match.reset();
   assert(!match.started() && match.games[YELLOW] == 0 && match.rules.bestOf == 3);
 
+  Game ends;
+  ends.rules.bestOf = 3;
+  assert(!ends.swapGames());  // nothing won yet
+  for (int i = 0; i < 10; i++) ends.add(BLACK);
+  assert(!ends.swapGames() && ends.games[BLACK] == 1);  // not until the next game
+  ends.nextGame();
+  assert(ends.swapGames() && ends.games[BLACK] == 0 && ends.games[YELLOW] == 1 && ends.valid());
+  ends.add(BLACK);
+  assert(!ends.swapGames());  // not once it's under way
+
   Game single;  // one game is not a match
   for (int i = 0; i < 10; i++) single.add(BLACK);
   assert(single.matchWinner() == -1 && !single.matchOpen() && single.valid());

@@ -28,6 +28,8 @@ sensor in each goal.
 - **RULES** also sets the match: 1 game, or best of 3 or 5. In a match, dots beside each score show the games
   won. After a game, **RESET** offers **NEXT** (the next game) or **END** (clear the match); during a game it
   offers **GAME** (restart this game) or **MATCH**.
+  When players change ends between games, **Swap sides** on the Rules screen moves the games won to the other
+  colour. The goal sensors keep counting for the same colour as before.
 
 The game in progress is saved as you play, so a power cut or restart brings back the score, with the timer
 paused (to within 10 seconds).

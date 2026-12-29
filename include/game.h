@@ -74,6 +74,15 @@ struct Game {
     if (won >= 0 && winner() != won) games[won]--;  // the game reopens
     return true;
   }
+  // Between games, players changing ends take the other colour, and their games go with them.
+  bool canSwap() const { return goals == 0 && games[BLACK] != games[YELLOW]; }
+  bool swapGames() {
+    if (!canSwap()) return false;
+    int black = games[BLACK];
+    games[BLACK] = games[YELLOW];
+    games[YELLOW] = black;
+    return true;
+  }
   // Clears the score, keeping the games won.
   void nextGame() { score[BLACK] = score[YELLOW] = goals = 0; }
   void reset() {

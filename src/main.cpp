@@ -177,7 +177,7 @@ static const Rect BTN_YES = {30, 140, 120, 60}, BTN_NO = {170, 140, 120, 60};
 static const Rect BTN_GAME = {10, 140, 96, 60}, BTN_MATCH = {112, 140, 96, 60}, BTN_CANCEL = {214, 140, 96, 60};
 static const Rect BTN_BACK = {4, 4, 80, 32}, BTN_RULES = {108, 4, 84, 32}, BTN_INFO = {216, 4, 100, 32};
 // The rules screen's rows.
-enum { RULE_TARGET, RULE_TWO, RULE_MATCH, RULE_ROWS };
+enum { RULE_TARGET, RULE_TWO, RULE_MATCH, RULE_SWAP, RULE_ROWS };
 constexpr int MENU_ITEMS = 2;  // the on/off switches
 // The menu's rows: volume and max volume (each - value +), then the switches.
 // Tapping the volume itself turns sound off and on.
@@ -240,6 +240,9 @@ static void drawRules() {
   button(menuRow(RULE_TWO), locked ? 0x222222u : two ? 0x00893Au : 0x333333u, two ? "Win by two  ON" : "Win by two  OFF", text);
   String match = game.rules.bestOf == 1 ? String("Match: 1 game") : "Match: best of " + String(game.rules.bestOf);
   button(menuRow(RULE_MATCH), locked ? 0x222222u : 0x555555u, match.c_str(), text);
+  // Not a rule, but it belongs between the games of a match: dimmed the rest of the time.
+  bool swap = game.canSwap();
+  button(menuRow(RULE_SWAP), swap ? 0x1565C0u : 0x222222u, "Swap sides", swap ? WHITE : 0x555555u);
   if (locked) {
     lcd.setTextSize(1);
     lcd.setTextColor(WHITE);
@@ -634,9 +637,10 @@ static bool tap(int x, int y) {
     if (BTN_BACK.has(x, y)) { flash(BTN_BACK); show(MENU); return true; }
     for (int i = 0; i < RULE_ROWS; i++) {
       if (!menuRow(i).has(x, y)) continue;
-      if (game.started()) return true;
+      if (i == RULE_SWAP ? !game.canSwap() : game.started()) return true;
       flash(menuRow(i));
-      changeRule(i);
+      if (i == RULE_SWAP) game.swapGames();
+      else changeRule(i);
       drawScreen();
       return true;
     }
