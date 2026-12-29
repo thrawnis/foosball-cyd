@@ -16,6 +16,7 @@
 #define WEBHOOK_YELLOW_GOAL ""
 #define WEBHOOK_WIN ""
 #define WEBHOOK_RESET ""
+#define WEBHOOK_MATCH ""
 
 // Password for updating over Wi-Fi. Leave it empty to turn that off.
 #define OTA_PASSWORD ""

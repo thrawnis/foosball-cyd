@@ -3,7 +3,7 @@
 #include <Arduino.h>
 #include "game.h"
 
-enum Hook { HOOK_BLACK, HOOK_YELLOW, HOOK_WIN, HOOK_RESET, HOOK_COUNT };
+enum Hook { HOOK_BLACK, HOOK_YELLOW, HOOK_WIN, HOOK_RESET, HOOK_MATCH, HOOK_COUNT };
 extern const char *const HOOK_NAMES[HOOK_COUNT];
 
 struct Settings {
@@ -30,7 +30,7 @@ struct RemoteResult {
 extern RemoteResult (*onRemote)(Action action);
 void netBegin();
 void netLoop();
-void netFireHook(Hook hook, int black, int yellow);  // returns at once
+void netFireHook(Hook hook, const Game &game);  // returns at once
 bool netOnline();
 String netAddress();
 String netName();      // home network name, or the setup network's

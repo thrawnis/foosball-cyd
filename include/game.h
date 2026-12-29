@@ -6,10 +6,10 @@
 // What the incoming webhook can do.
 enum Action {
   ACT_BLACK_UP, ACT_BLACK_DOWN, ACT_YELLOW_UP, ACT_YELLOW_DOWN, ACT_RESET,
-  ACT_SOUND_TOGGLE, ACT_SOUND_ON, ACT_SOUND_OFF, ACT_STATUS, ACT_NONE
+  ACT_SOUND_TOGGLE, ACT_SOUND_ON, ACT_SOUND_OFF, ACT_STATUS, ACT_RESET_MATCH, ACT_NONE
 };
 static const char *const ACTION_NAMES[ACT_NONE] = {
-    "black_up", "black_down", "yellow_up", "yellow_down", "reset", "sound_toggle", "sound_on", "sound_off", "status"};
+    "black_up", "black_down", "yellow_up", "yellow_down", "reset", "sound_toggle", "sound_on", "sound_off", "status", "reset_match"};
 
 // ACT_NONE for anything that isn't exactly one of the names.
 inline Action parseAction(const char *name) {
@@ -24,11 +24,13 @@ enum Side { BLACK = 0, YELLOW = 1 };  // Black is on the left of the screen
 struct Rules {
   int target = 10;  // points to win: 5 or 10
   bool winByTwo = false;
+  int bestOf = 1;  // games in a match: 1, 3 or 5
 };
 
 struct Game {
   Rules rules;
   int score[2] = {0, 0};
+  int games[2] = {0, 0};  // won in this match
   uint8_t history[2 * MAX_SCORE] = {};  // who scored each point, in order
   int goals = 0;
 
@@ -40,8 +42,16 @@ struct Game {
     }
     return -1;
   }
-  // The rules can only change before the first goal.
-  bool started() const { return goals > 0; }
+  // -1 until someone has won most of a match's games. A single game isn't a match.
+  int matchWinner() const {
+    for (int s = 0; s < 2; s++)
+      if (rules.bestOf > 1 && games[s] > rules.bestOf / 2) return s;
+    return -1;
+  }
+  // The rules can only change before the first goal of a game or match.
+  bool started() const { return goals > 0 || games[BLACK] > 0 || games[YELLOW] > 0; }
+  // Part way through a match, so there's a next game to go on to.
+  bool matchOpen() const { return rules.bestOf > 1 && started() && matchWinner() < 0; }
   // Who serves next: the side just scored on. -1 before the first goal and after a win.
   int server() const { return goals == 0 || winner() >= 0 ? -1 : 1 - history[goals - 1]; }
   // False if the game is already over.
@@ -49,22 +59,33 @@ struct Game {
     if (winner() >= 0) return false;
     score[s]++;
     history[goals++] = s;
+    if (winner() == s) games[s]++;
     return true;
   }
   // Takes back that side's latest goal.
   bool subtract(Side s) {
     if (score[s] == 0) return false;
+    int won = winner();
     score[s]--;
     int i = goals - 1;
     while (history[i] != s) i--;
     for (; i < goals - 1; i++) history[i] = history[i + 1];
     goals--;
+    if (won >= 0 && winner() != won) games[won]--;  // the game reopens
     return true;
   }
-  void reset() { score[BLACK] = score[YELLOW] = goals = 0; }
+  // Clears the score, keeping the games won.
+  void nextGame() { score[BLACK] = score[YELLOW] = goals = 0; }
+  void reset() {
+    nextGame();
+    games[BLACK] = games[YELLOW] = 0;
+  }
   // Whether this could have come from playing: for checking a saved game.
   bool valid() const {
     if (rules.target != 5 && rules.target != 10) return false;
+    if (rules.bestOf != 1 && rules.bestOf != 3 && rules.bestOf != 5) return false;
+    for (int s = 0; s < 2; s++)
+      if (games[s] < 0 || games[s] > rules.bestOf / 2 + 1) return false;
     if (goals < 0 || goals > 2 * MAX_SCORE || score[BLACK] < 0 || score[YELLOW] < 0) return false;
     if (score[BLACK] > MAX_SCORE || score[YELLOW] > MAX_SCORE || score[BLACK] + score[YELLOW] != goals) return false;
     for (int i = 0; i < goals; i++)

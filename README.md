@@ -25,6 +25,9 @@ sensor in each goal.
   sensors) and webhooks. **SETUP** there shows how to reach the setup page.
 - **RULES**, at the top of Settings: first to 5 or 10, and whether a game must be won by two (it then carries
   on up to 99). They can only be changed before the first goal.
+- **RULES** also sets the match: 1 game, or best of 3 or 5. In a match, dots beside each score show the games
+  won. After a game, **RESET** offers **NEXT** (the next game) or **END** (clear the match); during a game it
+  offers **GAME** (restart this game) or **MATCH**.
 
 The game in progress is saved as you play, so a power cut or restart brings back the score, with the timer
 paused (to within 10 seconds).
@@ -75,13 +78,14 @@ board (port 80). Needs `curl`.
 3. Enter any webhook URLs to use instead of the ones in `secrets.h` (and, if you like, a Wi-Fi network to use when `secrets.h` doesn't work), then Save.
 4. **Max volume** can be set there too; it's the same setting as on the scoreboard.
 
-Each webhook (Black goal, Yellow goal, game won, score reset) is an HTTP `POST` with JSON:
+Each webhook (Black goal, Yellow goal, game won, score reset, match won) is an HTTP `POST` with JSON:
 
 ```json
-{"event": "black_goal", "team": "black", "win": "none", "reset": "no", "sound": "on", "volume": 50, "black": 3, "yellow": 2}
+{"event": "black_goal", "team": "black", "win": "none", "reset": "no", "sound": "on", "volume": 50, "black": 3, "yellow": 2, "black_games": 0, "yellow_games": 0}
 ```
 
-Events are `black_goal`, `yellow_goal`, `win` and `reset`. `team` is who scored or won (`none` on a reset),
+Events are `black_goal`, `yellow_goal`, `win`, `reset` and `match_won` (the winning goal of a match sends it
+after `win`). `team` is who scored or won (`none` on a reset),
 `win` is the winner on a `win` event and `none` otherwise, `reset` is `yes` on a reset, and `sound` is `off`
 when the volume is muted on the scoreboard. `volume` is a whole number from 0 to 100, 0 when muted (in Home
 Assistant, divide it by 100 for a media player's `volume_level`). The winning goal sends two calls: the goal, then `win`.
@@ -101,7 +105,8 @@ The body is `{"action": "black_up"}` (a form field or `?action=black_up` work to
 | --- | --- |
 | `black_up`, `yellow_up` | that side's **+** |
 | `black_down`, `yellow_down` | that side's **-** |
-| `reset` | **RESET** and then **YES** (it doesn't ask) |
+| `reset` | **RESET** and then **YES**, or **NEXT** / **GAME** in a match that isn't over (it doesn't ask) |
+| `reset_match` | clears the score and the games won |
 | `sound_toggle`, `sound_on`, `sound_off` | tapping the volume in Settings |
 | `status` | nothing: it only replies (a `GET` of the address does the same) |
 

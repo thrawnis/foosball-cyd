@@ -118,7 +118,7 @@ struct Saved {
   Game game;
   uint32_t seconds;
 };
-constexpr uint8_t SAVE_VERSION = 2;
+constexpr uint8_t SAVE_VERSION = 3;
 static Preferences store;
 static Saved written;  // what flash holds, so it's only written when something changed
 
@@ -173,9 +173,11 @@ static const Rect BTN_RESET = {135, 66, 50, 48}, BTN_SETTINGS = {135, 126, 50, 4
 // uint32_t colours are 24-bit RGB here (LovyanGFX reads the TFT_ constants' type as 16-bit).
 constexpr uint32_t WHITE = 0xFFFFFFu, YELLOW_RGB = 0xFFFF00u, BLACK_RGB = 0x000000u;
 static const Rect BTN_YES = {30, 140, 120, 60}, BTN_NO = {170, 140, 120, 60};
+// Part way through a match, reset has two meanings.
+static const Rect BTN_GAME = {10, 140, 96, 60}, BTN_MATCH = {112, 140, 96, 60}, BTN_CANCEL = {214, 140, 96, 60};
 static const Rect BTN_BACK = {4, 4, 80, 32}, BTN_RULES = {108, 4, 84, 32}, BTN_INFO = {216, 4, 100, 32};
 // The rules screen's rows.
-enum { RULE_TARGET, RULE_TWO, RULE_ROWS };
+enum { RULE_TARGET, RULE_TWO, RULE_MATCH, RULE_ROWS };
 constexpr int MENU_ITEMS = 2;  // the on/off switches
 // The menu's rows: volume and max volume (each - value +), then the switches.
 // Tapping the volume itself turns sound off and on.
@@ -236,6 +238,8 @@ static void drawRules() {
   button(menuRow(RULE_TARGET), locked ? 0x222222u : 0x555555u, target.c_str(), text);
   bool two = game.rules.winByTwo;
   button(menuRow(RULE_TWO), locked ? 0x222222u : two ? 0x00893Au : 0x333333u, two ? "Win by two  ON" : "Win by two  OFF", text);
+  String match = game.rules.bestOf == 1 ? String("Match: 1 game") : "Match: best of " + String(game.rules.bestOf);
+  button(menuRow(RULE_MATCH), locked ? 0x222222u : 0x555555u, match.c_str(), text);
   if (locked) {
     lcd.setTextSize(1);
     lcd.setTextColor(WHITE);
@@ -245,7 +249,8 @@ static void drawRules() {
 
 static void changeRule(int row) {
   if (row == RULE_TARGET) game.rules.target = game.rules.target == 10 ? 5 : 10;
-  else game.rules.winByTwo = !game.rules.winByTwo;
+  else if (row == RULE_TWO) game.rules.winByTwo = !game.rules.winByTwo;
+  else game.rules.bestOf = game.rules.bestOf == 5 ? 1 : game.rules.bestOf + 2;
 }
 
 // Dimmed symbols in the team's colour, so the scores stand out. Drawing one also
@@ -310,6 +315,18 @@ static void drawServe() {
     lcd.fillCircle(s == BLACK ? 11 : 309, 120, 7, game.server() == s ? teamColor(s) : BLACK_RGB);
 }
 
+// Games won in a match: a dot for each needed, filled as they're won.
+static void drawGames() {
+  if (game.rules.bestOf == 1) return;
+  for (int s = 0; s < 2; s++)
+    for (int i = 0; i <= game.rules.bestOf / 2; i++) {
+      int x = s == BLACK ? 11 : 309, y = 20 + i * 16;
+      lcd.fillCircle(x, y, 6, BLACK_RGB);
+      if (i < game.games[s]) lcd.fillCircle(x, y, 5, teamColor(s));
+      else lcd.drawCircle(x, y, 5, 0x555555u);
+    }
+}
+
 static void drawClock() {
   shownSeconds = gameClock.seconds(millis());
   uint32_t t = min(shownSeconds, (uint32_t)5999);
@@ -345,7 +362,13 @@ static void confettiFrame(int winner) {
   lcd.setTextSize(4);
   lcd.setTextDatum(lgfx::middle_center);
   lcd.setTextColor(teamColor(winner));
-  lcd.drawString(winner == BLACK ? "BLACK WINS" : "YELLOW WINS", 160, 120);
+  const char *who = winner == BLACK ? "BLACK WINS" : "YELLOW WINS";
+  if (game.matchWinner() < 0) {
+    lcd.drawString(who, 160, 120);
+  } else {
+    lcd.drawString(who, 160, 100);
+    lcd.drawString("THE MATCH", 160, 140);
+  }
   lcd.endWrite();
 }
 
@@ -373,6 +396,15 @@ static void drawSettingsButton() {
   lcd.fillCircle(cx, cy, 5, GRAY);
 }
 
+// What the reset button is asking.
+enum { ASK_RESET, ASK_NEW_MATCH, ASK_GAME_OR_MATCH, ASK_NEXT };
+static int shownConfirm = ASK_RESET;
+static int confirmKind() {
+  if (game.matchWinner() >= 0) return ASK_NEW_MATCH;
+  if (!game.matchOpen()) return ASK_RESET;
+  return game.winner() >= 0 || game.goals == 0 ? ASK_NEXT : ASK_GAME_OR_MATCH;
+}
+
 static void drawScreen() {
   lcd.startWrite();
   lcd.fillScreen(TFT_BLACK);
@@ -386,6 +418,7 @@ static void drawScreen() {
     drawSettingsButton();
     drawServe();
     drawClock();
+    drawGames();
   } else if (screen == CELEBRATE) {
     // confettiFrame() draws it
   } else if (screen == CONFIRM) {
@@ -393,9 +426,20 @@ static void drawScreen() {
     lcd.setTextSize(3);
     lcd.setTextDatum(lgfx::middle_center);
     lcd.setTextColor(WHITE);
-    lcd.drawString("Reset score?", 160, 80);
-    button(BTN_YES, 0xC62828u, "YES");
-    button(BTN_NO, 0x555555u, "NO");
+    shownConfirm = confirmKind();
+    if (shownConfirm == ASK_RESET || shownConfirm == ASK_NEW_MATCH) {
+      lcd.drawString(shownConfirm == ASK_RESET ? "Reset score?" : "New match?", 160, 80);
+      button(BTN_YES, 0xC62828u, "YES");
+      button(BTN_NO, 0x555555u, "NO");
+    } else {
+      bool between = shownConfirm == ASK_NEXT;
+      lcd.drawString(between ? "Start next game?" : "Reset what?", 160, 80);
+      lcd.setTextSize(2);
+      if (between) lcd.drawString("END clears the match", 160, 112);
+      button(BTN_GAME, between ? 0x00893Au : 0xC62828u, between ? "NEXT" : "GAME");
+      button(BTN_MATCH, 0xC62828u, between ? "END" : "MATCH");
+      button(BTN_CANCEL, 0x555555u, "CANCEL");
+    }
   } else if (screen == MENU) {
     button(BTN_BACK, 0x555555u, "BACK");
     button(BTN_RULES, 0x1565C0u, "RULES");
@@ -433,10 +477,11 @@ static void show(Screen s) {
 static void addGoal(Side s) {
   if (!game.add(s)) return;
   int l = game.score[BLACK], r = game.score[YELLOW];
-  netFireHook(s == BLACK ? HOOK_BLACK : HOOK_YELLOW, l, r);
+  netFireHook(s == BLACK ? HOOK_BLACK : HOOK_YELLOW, game);
   gameClock.start(millis());
   if (game.winner() == s) {
-    netFireHook(HOOK_WIN, l, r);
+    netFireHook(HOOK_WIN, game);
+    if (game.matchWinner() == s) netFireHook(HOOK_MATCH, game);
     gameClock.stop(millis());
     flashOn = true;
     lastFlash = millis();
@@ -466,14 +511,18 @@ static void takeGoal(Side s) {
     drawScore(YELLOW);
     drawServe();
     drawClock();
+    drawGames();
   }
   Serial.printf("score %d-%d\n", game.score[BLACK], game.score[YELLOW]);
 }
 
-static void resetGame() {
-  game.reset();
+// all clears the games won too; otherwise only the score.
+static void resetGame(bool all) {
+  if (all) game.reset();
+  else game.nextGame();
+  flashOn = false;
   gameClock.reset();
-  netFireHook(HOOK_RESET, 0, 0);
+  netFireHook(HOOK_RESET, game);
   show(SCORE);
   Serial.println("score 0-0");
 }
@@ -560,12 +609,14 @@ static bool tap(int x, int y) {
     if (HIT_RESET.has(x, y)) { flash(BTN_RESET); show(CONFIRM); return true; }
     if (HIT_SETTINGS.has(x, y)) { flash(BTN_SETTINGS); show(MENU); return true; }
   } else if (screen == CONFIRM) {
-    if (BTN_YES.has(x, y)) {
-      flash(BTN_YES);
-      resetGame();
-      return true;
+    if (shownConfirm == ASK_RESET || shownConfirm == ASK_NEW_MATCH) {
+      if (BTN_YES.has(x, y)) { flash(BTN_YES); resetGame(true); return true; }
+      if (BTN_NO.has(x, y)) { flash(BTN_NO); show(SCORE); return true; }
+    } else {
+      if (BTN_GAME.has(x, y)) { flash(BTN_GAME); resetGame(false); return true; }
+      if (BTN_MATCH.has(x, y)) { flash(BTN_MATCH); resetGame(true); return true; }
+      if (BTN_CANCEL.has(x, y)) { flash(BTN_CANCEL); show(SCORE); return true; }
     }
-    if (BTN_NO.has(x, y)) { flash(BTN_NO); show(SCORE); return true; }
   } else if (screen == MENU) {
     if (BTN_BACK.has(x, y)) { flash(BTN_BACK); show(SCORE); return true; }
     if (BTN_INFO.has(x, y)) { flash(BTN_INFO); show(INFO); return true; }
@@ -617,11 +668,12 @@ static RemoteResult remote(Action action) {
         takeGoal(s);
       }
     }
-  } else if (action == ACT_RESET) {
+  } else if (action == ACT_RESET || action == ACT_RESET_MATCH) {
     changed = true;  // no "are you sure": whoever sent this can't answer it
     if (screen != SCORE) show(SCORE);
     flash(BTN_RESET);
-    resetGame();
+    // In a match that isn't over, a plain reset keeps the games won (the NEXT and GAME buttons).
+    resetGame(action == ACT_RESET_MATCH || game.rules.bestOf == 1 || game.matchWinner() >= 0);
   } else {
     bool on = action == ACT_SOUND_TOGGLE ? !settings.sound : action == ACT_SOUND_ON;
     changed = on != settings.sound;
@@ -734,6 +786,8 @@ void loop() {
   }
 
   if (screen == CONFIRM && millis() - screenSince > 10000) show(SCORE);
+  // A goal can change what reset means while it's asking.
+  if (screen == CONFIRM && shownConfirm != confirmKind()) drawScreen();
   // A goal or the webhook can start a game while its rules are showing.
   static bool shownStarted = false;
   if (screen == RULES && shownStarted != game.started()) drawScreen();

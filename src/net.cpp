@@ -17,6 +17,9 @@
 #ifndef OTA_PASSWORD
 #define OTA_PASSWORD ""
 #endif
+#ifndef WEBHOOK_MATCH
+#define WEBHOOK_MATCH ""
+#endif
 #ifndef HOOK_KEY
 #define HOOK_KEY ""
 #endif
@@ -36,8 +39,8 @@
 #define WEBHOOK_RESET ""
 #endif
 
-const char *const HOOK_NAMES[HOOK_COUNT] = {"Black goal", "Yellow goal", "Game won", "Score reset"};
-static const char *const HOOK_IDS[HOOK_COUNT] = {"black_goal", "yellow_goal", "win", "reset"};
+const char *const HOOK_NAMES[HOOK_COUNT] = {"Black goal", "Yellow goal", "Game won", "Score reset", "Match won"};
+static const char *const HOOK_IDS[HOOK_COUNT] = {"black_goal", "yellow_goal", "win", "reset", "match_won"};
 static const char *const AP_NAME = "Foosball-Setup";
 
 Settings settings;
@@ -53,7 +56,7 @@ static int trying = -1;  // which of networks[] is being joined, -1 for none
 static String joined;    // the network last tried
 constexpr uint32_t JOIN_MS = 15000, RETRY_MS = 300000;
 
-struct HookJob { Hook hook; int black, yellow; };
+struct HookJob { Hook hook; int black, yellow, blackGames, yellowGames; };
 static QueueHandle_t jobs;
 
 void settingsLoad() {
@@ -100,7 +103,7 @@ void settingsSave() {
 // The URL from the setup page, else the event's own in secrets.h, else the one for all events.
 static String hookUrl(int i) {
   static const char *const SECRET[HOOK_COUNT] = {WEBHOOK_BLACK_GOAL, WEBHOOK_YELLOW_GOAL, WEBHOOK_WIN,
-                                                 WEBHOOK_RESET};
+                                                 WEBHOOK_RESET, WEBHOOK_MATCH};
   if (settings.hookUrl[i].length()) return settings.hookUrl[i];
   return String(SECRET[i][0] ? SECRET[i] : WEBHOOK_URL);
 }
@@ -119,10 +122,12 @@ static void hookTask(void *) {
     doc["event"] = HOOK_IDS[job.hook];
     doc["black"] = job.black;
     doc["yellow"] = job.yellow;
+    doc["black_games"] = job.blackGames;
+    doc["yellow_games"] = job.yellowGames;
     // Extra details for automations: add more here. Every call has every field.
     const char *winner = job.black > job.yellow ? "black" : "yellow";
     doc["team"] = job.hook == HOOK_RESET ? "none"
-                  : job.hook == HOOK_WIN ? winner
+                  : job.hook == HOOK_WIN || job.hook == HOOK_MATCH ? winner
                   : job.hook == HOOK_BLACK ? "black" : "yellow";
     doc["win"] = job.hook == HOOK_WIN ? winner : "none";
     doc["reset"] = job.hook == HOOK_RESET ? "yes" : "no";
@@ -148,9 +153,9 @@ static void hookTask(void *) {
   }
 }
 
-void netFireHook(Hook hook, int black, int yellow) {
+void netFireHook(Hook hook, const Game &game) {
   if (!settings.hooks) return;
-  HookJob job{hook, black, yellow};
+  HookJob job{hook, game.score[BLACK], game.score[YELLOW], game.games[BLACK], game.games[YELLOW]};
   xQueueSend(jobs, &job, 0);
 }
 
@@ -176,7 +181,7 @@ static void handleRoot() {
                "button{padding:.7em 2em}</style><h1>Foosball setup</h1><form method=post action=/save><h2>Wi-Fi</h2>");
   p += "Network name<input type=text name=ssid value=\"" + esc(settings.ssid) + "\">";
   p += F("Password (leave empty to keep it)<input type=password name=pass><h2>Webhooks</h2>"
-         "<p>Each sends a POST with JSON: event, team, win, reset, sound, volume, black, yellow. An empty box uses the URL in secrets.h, if any. "
+         "<p>Each sends a POST with JSON: event, team, win, reset, sound, volume, black, yellow, black_games, yellow_games. An empty box uses the URL in secrets.h, if any. "
          "Turn them on with Webhooks on the scoreboard.</p>"
          "Max volume (webhooks never send more)<select name=maxvol>");
   for (int v = 0; v <= 100; v += VOLUME_STEP) {
@@ -227,6 +232,11 @@ static void reply(Action action) {
   out["black"] = r.game.score[BLACK];
   out["yellow"] = r.game.score[YELLOW];
   out["winner"] = w < 0 ? "none" : w == BLACK ? "black" : "yellow";
+  int m = r.game.matchWinner();
+  out["match_winner"] = m < 0 ? "none" : m == BLACK ? "black" : "yellow";
+  out["black_games"] = r.game.games[BLACK];
+  out["yellow_games"] = r.game.games[YELLOW];
+  out["best_of"] = r.game.rules.bestOf;
   out["time"] = r.seconds;
   out["running"] = r.running;
   out["points_to_win"] = r.game.rules.target;

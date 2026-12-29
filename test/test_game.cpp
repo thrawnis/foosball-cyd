@@ -51,7 +51,7 @@ int main() {
 
   for (int i = 0; i < ACT_NONE; i++) assert(parseAction(ACTION_NAMES[i]) == i);
   assert(parseAction("black_up") == ACT_BLACK_UP && parseAction("sound_off") == ACT_SOUND_OFF);
-  assert(parseAction("status") == ACT_STATUS);
+  assert(parseAction("status") == ACT_STATUS && parseAction("reset_match") == ACT_RESET_MATCH);
   assert(parseAction("") == ACT_NONE && parseAction("black") == ACT_NONE && parseAction("RESET") == ACT_NONE);
 
   Game saved;
@@ -84,6 +84,28 @@ int main() {
   while (two.winner() < 0) { two.add(YELLOW); two.add(BLACK); }  // trading points
   assert(two.score[BLACK] == MAX_SCORE || two.score[YELLOW] == MAX_SCORE);
   assert(two.valid() && two.goals < 2 * MAX_SCORE);
+
+  Game match;
+  match.rules.bestOf = 3;
+  match.rules.target = 5;
+  assert(!match.matchOpen());
+  for (int i = 0; i < 5; i++) match.add(BLACK);
+  assert(match.games[BLACK] == 1 && match.matchWinner() == -1 && match.matchOpen() && match.valid());
+  assert(match.subtract(BLACK) && match.games[BLACK] == 0);  // the game reopens
+  match.add(BLACK);
+  match.nextGame();
+  assert(match.score[BLACK] == 0 && match.games[BLACK] == 1 && match.started() && match.matchOpen());
+  for (int i = 0; i < 5; i++) match.add(YELLOW);
+  assert(match.games[YELLOW] == 1 && match.matchWinner() == -1);
+  match.nextGame();
+  for (int i = 0; i < 5; i++) match.add(YELLOW);
+  assert(match.matchWinner() == YELLOW && !match.matchOpen() && match.valid());
+  match.reset();
+  assert(!match.started() && match.games[YELLOW] == 0 && match.rules.bestOf == 3);
+
+  Game single;  // one game is not a match
+  for (int i = 0; i < 10; i++) single.add(BLACK);
+  assert(single.matchWinner() == -1 && !single.matchOpen() && single.valid());
 
   Clock c;
   assert(c.seconds(5000) == 0);
