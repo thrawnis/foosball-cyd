@@ -38,6 +38,29 @@ struct Game {
   void reset() { score[BLACK] = score[YELLOW] = goals = 0; }
 };
 
+// The volume sent in webhooks, in percent. level never exceeds max.
+constexpr int VOLUME_STEP = 10;
+
+struct Volume {
+  int level = 50, max = 100;
+
+  // The nearest step from 0 to 100.
+  static int snap(int v) {
+    if (v < 0) return 0;
+    if (v > 100) return 100;
+    return (v + VOLUME_STEP / 2) / VOLUME_STEP * VOLUME_STEP;
+  }
+  void set(int v) {
+    level = snap(v);
+    if (level > max) level = max;
+  }
+  // Lowering the max pulls the level down with it; raising it leaves the level alone.
+  void setMax(int v) {
+    max = snap(v);
+    set(level);
+  }
+};
+
 struct Clock {
   uint32_t total = 0, since = 0;
   bool running = false;

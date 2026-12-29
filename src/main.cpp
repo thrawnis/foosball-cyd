@@ -163,10 +163,21 @@ static const Rect BTN_RESET = {135, 66, 50, 48}, BTN_SETTINGS = {135, 126, 50, 4
 constexpr uint32_t WHITE = 0xFFFFFFu, YELLOW_RGB = 0xFFFF00u, BLACK_RGB = 0x000000u;
 static const Rect BTN_YES = {30, 140, 120, 60}, BTN_NO = {170, 140, 120, 60};
 static const Rect BTN_BACK = {4, 4, 80, 32}, BTN_INFO = {216, 4, 100, 32};
-constexpr int MENU_ITEMS = 3;
-static Rect menuItem(int i) { return {20, 48 + i * 62, 280, 52}; }
+constexpr int MENU_ITEMS = 2;  // the on/off switches
+// The menu's rows: volume and max volume (each - value +), then the switches.
+// Tapping the volume itself turns sound off and on.
+enum { ROW_VOLUME, ROW_MAX, VOLUME_ROWS };
+static Rect menuRow(int r) { return {20, 44 + r * 48, 280, 42}; }
+static Rect menuItem(int i) { return menuRow(VOLUME_ROWS + i); }
+static Rect stepButton(int row, bool up) { return {up ? 250 : 20, menuRow(row).y, 50, menuRow(row).h}; }
+static int shownVolume = -1, shownMax = -1;  // as drawn on the menu
 static bool &menuValue(int i) {
-  return i == 0 ? settings.sound : i == 1 ? settings.autoScore : settings.hooks;
+  return i == 0 ? settings.autoScore : settings.hooks;
+}
+// Muted, the volume has no - and +, so it fills the row like the switches do.
+static Rect volumeToggle() {
+  Rect r = menuRow(ROW_VOLUME);
+  return settings.sound ? Rect{76, r.y, 168, r.h} : r;
 }
 static void button(const Rect &r, uint32_t color, const char *label, uint32_t text = WHITE, int size = 2) {
   lcd.fillRoundRect(r.x, r.y, r.w, r.h, 8, color);
@@ -175,6 +186,30 @@ static void button(const Rect &r, uint32_t color, const char *label, uint32_t te
   lcd.setTextDatum(lgfx::middle_center);
   lcd.setTextColor(text);
   lcd.drawString(label, r.x + r.w / 2, r.y + r.h / 2);
+}
+
+// A button that can't go further is dimmed.
+static void drawStep(int row, bool up, bool enabled) {
+  button(stepButton(row, up), enabled ? 0x555555u : 0x222222u, up ? "+" : "-", enabled ? WHITE : 0x555555u, 3);
+}
+
+static void drawVolumes() {
+  shownVolume = settings.volume.level;
+  shownMax = settings.volume.max;
+  if (settings.sound) {
+    drawStep(ROW_VOLUME, false, shownVolume > 0);
+    drawStep(ROW_VOLUME, true, shownVolume < shownMax);
+    String label = "Volume " + String(shownVolume);
+    button(volumeToggle(), 0x00893Au, label.c_str());
+  } else {
+    button(volumeToggle(), 0x333333u, "Volume  OFF");
+  }
+  drawStep(ROW_MAX, false, shownMax > 0);
+  drawStep(ROW_MAX, true, shownMax < 100);
+  String label = "Max volume " + String(shownMax);
+  lcd.setTextSize(2);
+  lcd.setTextColor(WHITE);
+  lcd.drawString(label, 160, menuRow(ROW_MAX).y + menuRow(ROW_MAX).h / 2);
 }
 
 static uint32_t teamColor(int s) { return s == BLACK ? WHITE : YELLOW_RGB; }
@@ -330,12 +365,13 @@ static void drawScreen() {
   } else if (screen == MENU) {
     button(BTN_BACK, 0x555555u, "BACK");
     button(BTN_INFO, 0x1565C0u, "SETUP");
-    static const char *const LABELS[MENU_ITEMS] = {"Sound", "Auto-score", "Webhooks"};
+    static const char *const LABELS[MENU_ITEMS] = {"Auto-score", "Webhooks"};
     for (int i = 0; i < MENU_ITEMS; i++) {
       bool on = menuValue(i);
       String label = String(LABELS[i]) + (on ? "  ON" : "  OFF");
       button(menuItem(i), on ? 0x00893Au : 0x333333u, label.c_str());
     }
+    drawVolumes();
   } else {
     button(BTN_BACK, 0x555555u, "BACK");
     lcd.setTextDatum(lgfx::top_left);
@@ -426,6 +462,33 @@ static const Rect HIT_MINUS[2] = {{0, 178, 132, 62}, {188, 178, 132, 62}};
 static const Rect HIT_CLOCK = {132, 0, 56, 40};
 static const Rect HIT_RESET = {132, 40, 56, 80}, HIT_SETTINGS = {132, 120, 56, 80};
 
+// False if the touch wasn't on the volume rows.
+static bool tapVolumes(int x, int y) {
+  if (volumeToggle().has(x, y)) {
+    flash(volumeToggle());
+    settings.sound = !settings.sound;
+    settingsSave();
+    play(SND_TAP);
+    drawScreen();
+    return true;
+  }
+  for (int r = 0; r < VOLUME_ROWS; r++)
+    for (int up = 0; up < 2; up++) {
+      // Muted, the volume's - and + aren't there (the toggle covers their places).
+      if ((r == ROW_VOLUME && !settings.sound) || !stepButton(r, up).has(x, y)) continue;
+      int level = settings.volume.level, max = settings.volume.max, step = up ? VOLUME_STEP : -VOLUME_STEP;
+      if (r == ROW_VOLUME) settings.volume.set(level + step);
+      else settings.volume.setMax(max + step);
+      if (settings.volume.level == level && settings.volume.max == max) return true;  // as far as it goes
+      flash(stepButton(r, up));
+      settingsSave();
+      play(SND_TAP);
+      drawScreen();
+      return true;
+    }
+  return false;
+}
+
 // False if the touch wasn't on anything.
 static bool tap(int x, int y) {
   if (screen == CELEBRATE) {
@@ -481,6 +544,7 @@ static bool tap(int x, int y) {
       drawScreen();
       return true;
     }
+    return tapVolumes(x, y);
   } else if (BTN_BACK.has(x, y)) {
     flash(BTN_BACK);
     play(SND_TAP);
@@ -533,9 +597,10 @@ static void serialLoop() {
     else if (sscanf(line.c_str(), "tap %d %d", &x, &y) == 2) tap(x, y);
     else if (line == "calibrate") { calibrate(true); show(SCORE); }
     else if (line == "status")
-      Serial.printf("panel=%s id=%06lx touch=%s screen=%d score=%d-%d sound=%d auto=%d hooks=%d online=%d ip=%s heap=%lu\n",
+      Serial.printf("panel=%s id=%06lx touch=%s screen=%d score=%d-%d sound=%d auto=%d hooks=%d volume=%d max=%d online=%d ip=%s heap=%lu\n",
                     lcd.isSt7789 ? "ST7789" : "ILI9341", (unsigned long)lcd.id, lcd.isCapacitive ? "capacitive" : "resistive",
-                    screen, game.score[BLACK], game.score[YELLOW], settings.sound, settings.autoScore, settings.hooks, netOnline(),
+                    screen, game.score[BLACK], game.score[YELLOW], settings.sound, settings.autoScore, settings.hooks,
+                    settings.volume.level, settings.volume.max, netOnline(),
                     netAddress().c_str(), (unsigned long)ESP.getFreeHeap());
     line = "";
   }
@@ -586,6 +651,8 @@ void loop() {
   }
 
   if (screen == CONFIRM && millis() - screenSince > 10000) show(SCORE);
+  // The setup page can change the max volume while the menu is showing it.
+  if (screen == MENU && (shownVolume != settings.volume.level || shownMax != settings.volume.max)) drawScreen();
 
   if (screen == SCORE && game.winner() >= 0 && millis() - lastFlash > 400) {
     lastFlash = millis();

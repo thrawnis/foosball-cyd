@@ -16,8 +16,12 @@ sensor in each goal.
 - Each goal drops the new score into place with that team's sound. A win plays its own tune with confetti;
   tap to skip it.
 - The circular arrow (**RESET**) asks for confirmation (and cancels itself after 10 seconds).
-- The gear (**SETTINGS**) turns on and off: sound, auto-scoring (counting from the sensors) and webhooks.
-  **SETUP** there shows how to reach the setup page.
+- The gear (**SETTINGS**) has at the top **Volume** and **Max volume**, each with **-** and **+**, 0 to 100 in
+  steps of 10. Volume is what webhooks send (it starts at 50) and never goes above the max (starts at 100);
+  lowering the max below it lowers it too. Neither number changes how loud the scoreboard's own speaker is.
+  Tapping the volume itself turns sound off and on (speaker and webhooks); while it's off, the volume's **-**
+  and **+** are hidden and webhooks send 0. Below them it turns on and off: auto-scoring (counting from the
+  sensors) and webhooks. **SETUP** there shows how to reach the setup page.
 
 On first start, touch the four arrow tips to calibrate the screen.
 
@@ -64,16 +68,18 @@ board (port 80). Needs `curl`.
 1. Tap **SETTINGS**, then **SETUP**, which shows the network, address and password to use.
 2. Open the address and log in as `admin` with that password.
 3. Enter any webhook URLs to use instead of the ones in `secrets.h` (and, if you like, a Wi-Fi network to use when `secrets.h` doesn't work), then Save.
+4. **Max volume** can be set there too; it's the same setting as on the scoreboard.
 
 Each webhook (Black goal, Yellow goal, game won, score reset) is an HTTP `POST` with JSON:
 
 ```json
-{"event": "black_goal", "team": "black", "win": "none", "reset": "no", "sound": "on", "black": 3, "yellow": 2}
+{"event": "black_goal", "team": "black", "win": "none", "reset": "no", "sound": "on", "volume": 50, "black": 3, "yellow": 2}
 ```
 
 Events are `black_goal`, `yellow_goal`, `win` and `reset`. `team` is who scored or won (`none` on a reset),
-`win` is the winner on a `win` event and `none` otherwise, `reset` is `yes` on a reset, and `sound` is the
-scoreboard's Sound switch. The winning goal sends two calls: the goal, then `win`.
+`win` is the winner on a `win` event and `none` otherwise, `reset` is `yes` on a reset, and `sound` is `off`
+when the volume is muted on the scoreboard. `volume` is a whole number from 0 to 100, 0 when muted (in Home
+Assistant, divide it by 100 for a media player's `volume_level`). The winning goal sends two calls: the goal, then `win`.
 
 Set `WEBHOOK_URL` in `secrets.h` to send everything to one address. A goal added with **+** fires them too; **-** does
 not. HTTPS works, but the server's certificate is not checked.

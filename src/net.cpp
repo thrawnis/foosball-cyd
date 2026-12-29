@@ -56,6 +56,8 @@ void settingsLoad() {
   settings.sound = prefs.getBool("sound", true);
   settings.autoScore = prefs.getBool("auto", true);
   settings.hooks = prefs.getBool("hooks", false);
+  settings.volume.setMax(prefs.getInt("maxvol", 100));
+  settings.volume.set(prefs.getInt("volume", 50));
   settings.ssid = prefs.getString("ssid", "");
   settings.pass = prefs.getString("pass", "");
   for (int i = 0; i < HOOK_COUNT; i++) {
@@ -72,6 +74,8 @@ void settingsSave() {
   prefs.putBool("sound", settings.sound);
   prefs.putBool("auto", settings.autoScore);
   prefs.putBool("hooks", settings.hooks);
+  prefs.putInt("maxvol", settings.volume.max);
+  prefs.putInt("volume", settings.volume.level);
   prefs.putString("ssid", settings.ssid);
   prefs.putString("pass", settings.pass);
   for (int i = 0; i < HOOK_COUNT; i++) {
@@ -108,7 +112,8 @@ static void hookTask(void *) {
                   : job.hook == HOOK_BLACK ? "black" : "yellow";
     doc["win"] = job.hook == HOOK_WIN ? winner : "none";
     doc["reset"] = job.hook == HOOK_RESET ? "yes" : "no";
-    doc["sound"] = settings.sound ? "on" : "off";  // the scoreboard's Sound switch
+    doc["sound"] = settings.sound ? "on" : "off";  // tapping the volume in Settings
+    doc["volume"] = settings.sound ? settings.volume.level : 0;  // percent, never above the max
     String body;
     serializeJson(doc, body);
 
@@ -157,8 +162,13 @@ static void handleRoot() {
                "button{padding:.7em 2em}</style><h1>Foosball setup</h1><form method=post action=/save><h2>Wi-Fi</h2>");
   p += "Network name<input type=text name=ssid value=\"" + esc(settings.ssid) + "\">";
   p += F("Password (leave empty to keep it)<input type=password name=pass><h2>Webhooks</h2>"
-         "<p>Each sends a POST with JSON: event, team, win, reset, sound, black, yellow. An empty box uses the URL in secrets.h, if any. "
-         "Turn them on with Webhooks on the scoreboard.</p>");
+         "<p>Each sends a POST with JSON: event, team, win, reset, sound, volume, black, yellow. An empty box uses the URL in secrets.h, if any. "
+         "Turn them on with Webhooks on the scoreboard.</p>"
+         "Max volume (webhooks never send more)<select name=maxvol>");
+  for (int v = 0; v <= 100; v += VOLUME_STEP) {
+    p += "<option" + String(v == settings.volume.max ? " selected>" : ">") + v + "</option>";
+  }
+  p += F("</select><br><br>");
   for (int i = 0; i < HOOK_COUNT; i++) {
     p += String(HOOK_NAMES[i]) + "<input type=text name=url" + i + " placeholder=\"http://...\" value=\"" +
          esc(settings.hookUrl[i]) + "\">";
@@ -179,6 +189,7 @@ static void handleSave() {
   bool wifiChanged = ssid != settings.ssid || pass.length();
   if (ssid != settings.ssid || pass.length()) settings.pass = pass;
   settings.ssid = ssid;
+  if (server.hasArg("maxvol")) settings.volume.setMax(server.arg("maxvol").toInt());
   for (int i = 0; i < HOOK_COUNT; i++) {
     settings.hookUrl[i] = server.arg("url" + String(i));
     settings.hookUrl[i].trim();

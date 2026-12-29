@@ -30,6 +30,25 @@ int main() {
   for (int i = 0; i < 9; i++) g.add(YELLOW);
   assert(g.winner() == YELLOW && g.server() == -1);
 
+  Volume v;
+  assert(v.level == 50 && v.max == 100);
+  v.set(110);
+  assert(v.level == 100);
+  v.set(-10);
+  assert(v.level == 0);
+  v.set(80);
+  v.setMax(60);  // a lower max pulls the level down
+  assert(v.level == 60 && v.max == 60);
+  v.set(v.level + VOLUME_STEP);  // and nothing goes past it
+  assert(v.level == 60);
+  v.setMax(100);
+  assert(v.level == 60);
+  v.setMax(44);  // only steps of 10
+  assert(v.max == 40 && v.level == 40);
+  v.setMax(0);
+  v.set(50);
+  assert(v.level == 0);
+
   Clock c;
   assert(c.seconds(5000) == 0);
   c.start(1000);
