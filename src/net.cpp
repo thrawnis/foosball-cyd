@@ -229,6 +229,8 @@ static void reply(Action action) {
   out["winner"] = w < 0 ? "none" : w == BLACK ? "black" : "yellow";
   out["time"] = r.seconds;
   out["running"] = r.running;
+  out["points_to_win"] = r.game.rules.target;
+  out["win_by_two"] = r.game.rules.winByTwo;
   out["sound"] = settings.sound ? "on" : "off";
   out["volume"] = settings.sound ? settings.volume.level : 0;
   out["webhooks"] = settings.hooks ? "on" : "off";

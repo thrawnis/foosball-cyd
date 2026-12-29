@@ -18,20 +18,30 @@ inline Action parseAction(const char *name) {
   return ACT_NONE;
 }
 
-constexpr int WIN_SCORE = 10;
+constexpr int MAX_SCORE = 99;  // ends a win-by-two game that won't end: the screen has two digits
 enum Side { BLACK = 0, YELLOW = 1 };  // Black is on the left of the screen
 
+struct Rules {
+  int target = 10;  // points to win: 5 or 10
+  bool winByTwo = false;
+};
+
 struct Game {
+  Rules rules;
   int score[2] = {0, 0};
-  uint8_t history[2 * WIN_SCORE] = {};  // who scored each point, in order
+  uint8_t history[2 * MAX_SCORE] = {};  // who scored each point, in order
   int goals = 0;
 
   // -1 while nobody has won.
   int winner() const {
-    if (score[BLACK] >= WIN_SCORE) return BLACK;
-    if (score[YELLOW] >= WIN_SCORE) return YELLOW;
+    for (int s = 0; s < 2; s++) {
+      if (score[s] < rules.target) continue;
+      if (!rules.winByTwo || score[s] - score[1 - s] >= 2 || score[s] >= MAX_SCORE) return s;
+    }
     return -1;
   }
+  // The rules can only change before the first goal.
+  bool started() const { return goals > 0; }
   // Who serves next: the side just scored on. -1 before the first goal and after a win.
   int server() const { return goals == 0 || winner() >= 0 ? -1 : 1 - history[goals - 1]; }
   // False if the game is already over.
@@ -54,8 +64,9 @@ struct Game {
   void reset() { score[BLACK] = score[YELLOW] = goals = 0; }
   // Whether this could have come from playing: for checking a saved game.
   bool valid() const {
-    if (goals < 0 || goals > 2 * WIN_SCORE || score[BLACK] < 0 || score[YELLOW] < 0) return false;
-    if (score[BLACK] > WIN_SCORE || score[YELLOW] > WIN_SCORE || score[BLACK] + score[YELLOW] != goals) return false;
+    if (rules.target != 5 && rules.target != 10) return false;
+    if (goals < 0 || goals > 2 * MAX_SCORE || score[BLACK] < 0 || score[YELLOW] < 0) return false;
+    if (score[BLACK] > MAX_SCORE || score[YELLOW] > MAX_SCORE || score[BLACK] + score[YELLOW] != goals) return false;
     for (int i = 0; i < goals; i++)
       if (history[i] > YELLOW) return false;
     return true;

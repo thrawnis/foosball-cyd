@@ -64,6 +64,27 @@ int main() {
   saved.goals = -1;
   assert(!saved.valid());
 
+  Game five;
+  five.rules.target = 5;
+  assert(!five.started());
+  for (int i = 0; i < 4; i++) five.add(BLACK);
+  assert(five.started() && five.winner() == -1);
+  five.add(BLACK);
+  assert(five.winner() == BLACK && !five.add(YELLOW) && five.valid());
+
+  Game two;
+  two.rules.winByTwo = true;
+  for (int i = 0; i < 9; i++) { two.add(BLACK); two.add(YELLOW); }
+  assert(two.add(BLACK) && two.winner() == -1);  // 10-9
+  assert(two.add(YELLOW) && two.winner() == -1);  // 10-10
+  two.add(BLACK);
+  two.add(BLACK);
+  assert(two.winner() == BLACK && two.score[BLACK] == 12);
+  assert(two.subtract(BLACK) && two.winner() == -1);
+  while (two.winner() < 0) { two.add(YELLOW); two.add(BLACK); }  // trading points
+  assert(two.score[BLACK] == MAX_SCORE || two.score[YELLOW] == MAX_SCORE);
+  assert(two.valid() && two.goals < 2 * MAX_SCORE);
+
   Clock c;
   assert(c.seconds(5000) == 0);
   c.start(1000);

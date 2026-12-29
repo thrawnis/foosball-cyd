@@ -104,7 +104,7 @@ static Display lcd;
 static Game game;
 static Clock gameClock;
 static Preferences calib;
-enum Screen { SCORE, CONFIRM, MENU, INFO, CELEBRATE };
+enum Screen { SCORE, CONFIRM, MENU, RULES, INFO, CELEBRATE };
 static Screen screen = SCORE;
 static uint32_t screenSince = 0;
 static bool flashOn = false;
@@ -118,7 +118,7 @@ struct Saved {
   Game game;
   uint32_t seconds;
 };
-constexpr uint8_t SAVE_VERSION = 1;
+constexpr uint8_t SAVE_VERSION = 2;
 static Preferences store;
 static Saved written;  // what flash holds, so it's only written when something changed
 
@@ -173,7 +173,9 @@ static const Rect BTN_RESET = {135, 66, 50, 48}, BTN_SETTINGS = {135, 126, 50, 4
 // uint32_t colours are 24-bit RGB here (LovyanGFX reads the TFT_ constants' type as 16-bit).
 constexpr uint32_t WHITE = 0xFFFFFFu, YELLOW_RGB = 0xFFFF00u, BLACK_RGB = 0x000000u;
 static const Rect BTN_YES = {30, 140, 120, 60}, BTN_NO = {170, 140, 120, 60};
-static const Rect BTN_BACK = {4, 4, 80, 32}, BTN_INFO = {216, 4, 100, 32};
+static const Rect BTN_BACK = {4, 4, 80, 32}, BTN_RULES = {108, 4, 84, 32}, BTN_INFO = {216, 4, 100, 32};
+// The rules screen's rows.
+enum { RULE_TARGET, RULE_TWO, RULE_ROWS };
 constexpr int MENU_ITEMS = 2;  // the on/off switches
 // The menu's rows: volume and max volume (each - value +), then the switches.
 // Tapping the volume itself turns sound off and on.
@@ -224,6 +226,27 @@ static void drawVolumes() {
 }
 
 static uint32_t teamColor(int s) { return s == BLACK ? WHITE : YELLOW_RGB; }
+
+// Rules are fixed once a game is under way, so those rows are dimmed.
+static void drawRules() {
+  button(BTN_BACK, 0x555555u, "BACK");
+  bool locked = game.started();
+  uint32_t text = locked ? 0x555555u : WHITE;
+  String target = "First to " + String(game.rules.target);
+  button(menuRow(RULE_TARGET), locked ? 0x222222u : 0x555555u, target.c_str(), text);
+  bool two = game.rules.winByTwo;
+  button(menuRow(RULE_TWO), locked ? 0x222222u : two ? 0x00893Au : 0x333333u, two ? "Win by two  ON" : "Win by two  OFF", text);
+  if (locked) {
+    lcd.setTextSize(1);
+    lcd.setTextColor(WHITE);
+    lcd.drawString("RESET to change", 254, 20);
+  }
+}
+
+static void changeRule(int row) {
+  if (row == RULE_TARGET) game.rules.target = game.rules.target == 10 ? 5 : 10;
+  else game.rules.winByTwo = !game.rules.winByTwo;
+}
 
 // Dimmed symbols in the team's colour, so the scores stand out. Drawing one also
 // clears the flash of a press.
@@ -375,6 +398,7 @@ static void drawScreen() {
     button(BTN_NO, 0x555555u, "NO");
   } else if (screen == MENU) {
     button(BTN_BACK, 0x555555u, "BACK");
+    button(BTN_RULES, 0x1565C0u, "RULES");
     button(BTN_INFO, 0x1565C0u, "SETUP");
     static const char *const LABELS[MENU_ITEMS] = {"Auto-score", "Webhooks"};
     for (int i = 0; i < MENU_ITEMS; i++) {
@@ -383,6 +407,8 @@ static void drawScreen() {
       button(menuItem(i), on ? 0x00893Au : 0x333333u, label.c_str());
     }
     drawVolumes();
+  } else if (screen == RULES) {
+    drawRules();
   } else {
     button(BTN_BACK, 0x555555u, "BACK");
     lcd.setTextDatum(lgfx::top_left);
@@ -543,6 +569,7 @@ static bool tap(int x, int y) {
   } else if (screen == MENU) {
     if (BTN_BACK.has(x, y)) { flash(BTN_BACK); show(SCORE); return true; }
     if (BTN_INFO.has(x, y)) { flash(BTN_INFO); show(INFO); return true; }
+    if (BTN_RULES.has(x, y)) { flash(BTN_RULES); show(RULES); return true; }
     for (int i = 0; i < MENU_ITEMS; i++) {
       if (!menuItem(i).has(x, y)) continue;
       flash(menuItem(i));
@@ -552,6 +579,16 @@ static bool tap(int x, int y) {
       return true;
     }
     return tapVolumes(x, y);
+  } else if (screen == RULES) {
+    if (BTN_BACK.has(x, y)) { flash(BTN_BACK); show(MENU); return true; }
+    for (int i = 0; i < RULE_ROWS; i++) {
+      if (!menuRow(i).has(x, y)) continue;
+      if (game.started()) return true;
+      flash(menuRow(i));
+      changeRule(i);
+      drawScreen();
+      return true;
+    }
   } else if (BTN_BACK.has(x, y)) {
     flash(BTN_BACK);
     show(MENU);
@@ -697,6 +734,10 @@ void loop() {
   }
 
   if (screen == CONFIRM && millis() - screenSince > 10000) show(SCORE);
+  // A goal or the webhook can start a game while its rules are showing.
+  static bool shownStarted = false;
+  if (screen == RULES && shownStarted != game.started()) drawScreen();
+  shownStarted = game.started();
   // The setup page can change the max volume while the menu is showing it.
   if (screen == MENU && (shownVolume != settings.volume.level || shownMax != settings.volume.max)) drawScreen();
 

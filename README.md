@@ -7,7 +7,7 @@ sensor in each goal.
 
 - Black's score (shown in white) is on the left, Yellow's (in yellow) on the right.
 - **+** and **-** above and below each score correct it by hand.
-- First to 10 wins: a flashing outline appears round the winner's score and further goals are ignored until
+- First to 10 wins (or to 5, and optionally by two clear points: see **RULES** below): a flashing outline appears round the winner's score and further goals are ignored until
   the score is reset (or corrected with **-**).
 - A button lights up white when a touch registers.
 - A ball beside a score shows who serves next: the side just scored on.
@@ -23,6 +23,8 @@ sensor in each goal.
   Tapping the volume itself turns sound off and on; while it's off, the volume's **-**
   and **+** are hidden and webhooks send 0. Below them it turns on and off: auto-scoring (counting from the
   sensors) and webhooks. **SETUP** there shows how to reach the setup page.
+- **RULES**, at the top of Settings: first to 5 or 10, and whether a game must be won by two (it then carries
+  on up to 99). They can only be changed before the first goal.
 
 The game in progress is saved as you play, so a power cut or restart brings back the score, with the timer
 paused (to within 10 seconds).
