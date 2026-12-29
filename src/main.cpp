@@ -11,7 +11,7 @@
 constexpr int PIN_GOAL[2] = {22, 27};  // scores for Black, scores for Yellow
 // A sensor pulls its pin LOW when the ball breaks the beam. Each goal is the
 // one that scores for that side: mount PIN_GOAL[BLACK] in Yellow's goal.
-constexpr int PIN_SPEAKER = 26;
+constexpr int PIN_SPEAKER = 26;  // never driven: the board makes no sound
 constexpr int PIN_BACKLIGHT = 21;
 constexpr int PIN_LED[3] = {4, 16, 17};  // on-board RGB LED, active low
 constexpr uint32_t GOAL_LOCKOUT_MS = 1500;  // one ball can't score twice
@@ -111,31 +111,6 @@ static bool flashOn = false;
 static uint32_t lastFlash = 0;
 static int animSide = -1;  // whose new score is dropping in, -1 for nobody
 static uint32_t animStart = 0, lastFrame = 0, shownSeconds = 0;
-
-// ---- Sound ----
-struct Note { uint16_t hz, ms; };
-static const Note SND_TAP[] = {{1800, 30}, {0, 0}};
-static const Note SND_GOAL[2][6] = {
-    {{784, 90}, {988, 90}, {1319, 180}, {0, 0}},
-    {{392, 110}, {1, 40}, {392, 110}, {587, 200}, {0, 0}}};
-static const Note SND_WIN[2][9] = {
-    {{523, 150}, {659, 150}, {784, 150}, {1047, 300}, {784, 150}, {1047, 450}, {0, 0}},
-    {{392, 200}, {392, 120}, {523, 200}, {392, 120}, {587, 200}, {784, 500}, {0, 0}}};
-static const Note *tune = nullptr;
-static uint32_t noteUntil = 0;
-
-static void play(const Note *t) {
-  if (!settings.sound) return;
-  tune = t;
-  noteUntil = 0;
-}
-static void soundLoop() {
-  if (!tune || millis() < noteUntil) return;
-  ledcWriteTone(0, tune->hz == 1 ? 0 : tune->hz);  // 1 Hz marks a pause
-  if (!tune->hz) { tune = nullptr; return; }
-  noteUntil = millis() + tune->ms;
-  tune++;
-}
 
 // ---- Goal sensors ----
 static volatile bool goalHit[2];
@@ -403,13 +378,11 @@ static void addGoal(Side s) {
     gameClock.stop(millis());
     flashOn = true;
     lastFlash = millis();
-    play(SND_WIN[s]);
     if (screen == SCORE) {
       startConfetti();
       show(CELEBRATE);
     }
   } else {
-    play(SND_GOAL[s]);
     if (screen == SCORE) {
       if (animSide >= 0) drawScore(animSide);  // finish the other one
       animSide = s;
@@ -425,7 +398,6 @@ static void takeGoal(Side s) {
   bool wasOver = game.winner() >= 0;
   if (!game.subtract(s)) return;
   if (wasOver && game.winner() < 0) gameClock.start(millis());
-  play(SND_TAP);
   if (screen == SCORE) {
     animSide = -1;
     drawScore(BLACK);
@@ -440,7 +412,6 @@ static void resetGame() {
   game.reset();
   gameClock.reset();
   netFireHook(HOOK_RESET, 0, 0);
-  play(SND_TAP);
   show(SCORE);
   Serial.println("score 0-0");
 }
@@ -477,7 +448,6 @@ static bool tapVolumes(int x, int y) {
     flash(volumeToggle());
     settings.sound = !settings.sound;
     settingsSave();
-    play(SND_TAP);
     drawScreen();
     return true;
   }
@@ -491,7 +461,6 @@ static bool tapVolumes(int x, int y) {
       if (settings.volume.level == level && settings.volume.max == max) return true;  // as far as it goes
       flash(stepButton(r, up));
       settingsSave();
-      play(SND_TAP);
       drawScreen();
       return true;
     }
@@ -509,7 +478,6 @@ static bool tap(int x, int y) {
       if (game.winner() >= 0) return true;
       if (gameClock.running) gameClock.stop(millis());
       else gameClock.start(millis());
-      play(SND_TAP);
       drawClock();
       return true;
     }
@@ -527,31 +495,29 @@ static bool tap(int x, int y) {
         return true;
       }
     }
-    if (HIT_RESET.has(x, y)) { flash(BTN_RESET); play(SND_TAP); show(CONFIRM); return true; }
-    if (HIT_SETTINGS.has(x, y)) { flash(BTN_SETTINGS); play(SND_TAP); show(MENU); return true; }
+    if (HIT_RESET.has(x, y)) { flash(BTN_RESET); show(CONFIRM); return true; }
+    if (HIT_SETTINGS.has(x, y)) { flash(BTN_SETTINGS); show(MENU); return true; }
   } else if (screen == CONFIRM) {
     if (BTN_YES.has(x, y)) {
       flash(BTN_YES);
       resetGame();
       return true;
     }
-    if (BTN_NO.has(x, y)) { flash(BTN_NO); play(SND_TAP); show(SCORE); return true; }
+    if (BTN_NO.has(x, y)) { flash(BTN_NO); show(SCORE); return true; }
   } else if (screen == MENU) {
-    if (BTN_BACK.has(x, y)) { flash(BTN_BACK); play(SND_TAP); show(SCORE); return true; }
-    if (BTN_INFO.has(x, y)) { flash(BTN_INFO); play(SND_TAP); show(INFO); return true; }
+    if (BTN_BACK.has(x, y)) { flash(BTN_BACK); show(SCORE); return true; }
+    if (BTN_INFO.has(x, y)) { flash(BTN_INFO); show(INFO); return true; }
     for (int i = 0; i < MENU_ITEMS; i++) {
       if (!menuItem(i).has(x, y)) continue;
       flash(menuItem(i));
       menuValue(i) = !menuValue(i);
       settingsSave();
-      play(SND_TAP);
       drawScreen();
       return true;
     }
     return tapVolumes(x, y);
   } else if (BTN_BACK.has(x, y)) {
     flash(BTN_BACK);
-    play(SND_TAP);
     show(MENU);
     return true;
   }
@@ -589,9 +555,7 @@ static RemoteResult remote(Action action) {
       if (screen == MENU) flash(volumeToggle());
       else if (screen == SCORE) flash(BTN_SETTINGS);
       settings.sound = on;
-      if (!on) { tune = nullptr; ledcWriteTone(0, 0); }  // cut off anything playing
       settingsSave();
-      play(SND_TAP);
       if (screen == MENU) drawScreen();
       else if (screen == SCORE) drawSettingsButton();
     }
@@ -600,8 +564,6 @@ static RemoteResult remote(Action action) {
 }
 
 static void showUpdate(bool running) {
-  tune = nullptr;
-  ledcWriteTone(0, 0);
   if (!running) return show(SCORE);
   lcd.fillScreen(BLACK_RGB);
   lcd.setFont(&fonts::Font0);
@@ -654,9 +616,8 @@ static void serialLoop() {
 void setup() {
   Serial.begin(115200);
   for (int p : PIN_LED) { pinMode(p, OUTPUT); digitalWrite(p, HIGH); }
-  ledcSetup(0, 2000, 10);
-  ledcAttachPin(PIN_SPEAKER, 0);
-  ledcWriteTone(0, 0);
+  pinMode(PIN_SPEAKER, OUTPUT);  // held low, so the speaker's amplifier stays quiet
+  digitalWrite(PIN_SPEAKER, LOW);
   settingsLoad();
   calib.begin("touch");
   lcd.detectAndInit();
@@ -710,7 +671,6 @@ void loop() {
 
   animLoop();
   serialLoop();
-  soundLoop();
   netLoop();
   delay(5);
 }

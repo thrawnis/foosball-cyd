@@ -13,13 +13,14 @@ sensor in each goal.
 - A ball beside a score shows who serves next: the side just scored on.
 - The game timer at the top starts with the first goal (or when tapped), and stops when someone wins. Tap it
   to pause or carry on.
-- Each goal drops the new score into place with that team's sound. A win plays its own tune with confetti;
+- Each goal drops the new score into place. A win shows confetti;
   tap to skip it.
 - The circular arrow (**RESET**) asks for confirmation (and cancels itself after 10 seconds).
 - The gear (**SETTINGS**) has at the top **Volume** and **Max volume**, each with **-** and **+**, 0 to 100 in
   steps of 10. Volume is what webhooks send (it starts at 50) and never goes above the max (starts at 100);
-  lowering the max below it lowers it too. Neither number changes how loud the scoreboard's own speaker is.
-  Tapping the volume itself turns sound off and on (speaker and webhooks); while it's off, the volume's **-**
+  lowering the max below it lowers it too. The scoreboard itself makes no sound; these control what
+  your automations play.
+  Tapping the volume itself turns sound off and on; while it's off, the volume's **-**
   and **+** are hidden and webhooks send 0. Below them it turns on and off: auto-scoring (counting from the
   sensors) and webhooks. **SETUP** there shows how to reach the setup page.
 
@@ -32,7 +33,6 @@ On first start, touch the four arrow tips to calibrate the screen.
 | GPIO22 | Output of the sensor in **Yellow's** goal (scores for Black) |
 | GPIO27 | Output of the sensor in **Black's** goal (scores for Yellow) |
 | 3V3, GND | Sensor power |
-| Speaker connector (GPIO26) | Small speaker, for sound |
 
 A sensor must pull its pin **low** when the ball breaks the beam (the pins have internal pull-ups). Keep
 the signal at 3.3 V: a 5 V output can damage the ESP32. A sensor can't score twice within 1.5 seconds.
