@@ -24,6 +24,9 @@ sensor in each goal.
   and **+** are hidden and webhooks send 0. Below them it turns on and off: auto-scoring (counting from the
   sensors) and webhooks. **SETUP** there shows how to reach the setup page.
 
+The game in progress is saved as you play, so a power cut or restart brings back the score, with the timer
+paused (to within 10 seconds).
+
 On first start, touch the four arrow tips to calibrate the screen.
 
 ## Wiring

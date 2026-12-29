@@ -52,6 +52,14 @@ struct Game {
     return true;
   }
   void reset() { score[BLACK] = score[YELLOW] = goals = 0; }
+  // Whether this could have come from playing: for checking a saved game.
+  bool valid() const {
+    if (goals < 0 || goals > 2 * WIN_SCORE || score[BLACK] < 0 || score[YELLOW] < 0) return false;
+    if (score[BLACK] > WIN_SCORE || score[YELLOW] > WIN_SCORE || score[BLACK] + score[YELLOW] != goals) return false;
+    for (int i = 0; i < goals; i++)
+      if (history[i] > YELLOW) return false;
+    return true;
+  }
 };
 
 // The volume sent in webhooks, in percent. level never exceeds max.

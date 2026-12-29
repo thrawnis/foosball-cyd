@@ -112,6 +112,42 @@ static uint32_t lastFlash = 0;
 static int animSide = -1;  // whose new score is dropping in, -1 for nobody
 static uint32_t animStart = 0, lastFrame = 0, shownSeconds = 0;
 
+// ---- The game in progress, kept through a restart or power cut ----
+struct Saved {
+  uint8_t version;
+  Game game;
+  uint32_t seconds;
+};
+constexpr uint8_t SAVE_VERSION = 1;
+static Preferences store;
+static Saved written;  // what flash holds, so it's only written when something changed
+
+static Saved snapshot() {
+  Saved s;
+  memset(&s, 0, sizeof s);  // padding too, so snapshots can be compared byte for byte
+  s.version = SAVE_VERSION;
+  memcpy(&s.game, &game, sizeof game);
+  s.seconds = gameClock.seconds(millis());
+  if (gameClock.running) s.seconds -= s.seconds % 10;  // don't wear the flash out every second
+  return s;
+}
+// The timer comes back paused: the next goal (or a tap) carries it on.
+static void loadGame() {
+  store.begin("game");
+  Saved s;
+  if (store.getBytes("state", &s, sizeof s) == sizeof s && s.version == SAVE_VERSION && s.game.valid()) {
+    game = s.game;
+    gameClock.total = s.seconds * 1000;
+  }
+  written = snapshot();
+}
+static void saveLoop() {
+  Saved s = snapshot();
+  if (!memcmp(&s, &written, sizeof s)) return;
+  store.putBytes("state", &s, sizeof s);
+  written = s;
+}
+
 // ---- Goal sensors ----
 static volatile bool goalHit[2];
 static volatile uint32_t goalAt[2];
@@ -620,6 +656,7 @@ void setup() {
   digitalWrite(PIN_SPEAKER, LOW);
   settingsLoad();
   calib.begin("touch");
+  loadGame();
   lcd.detectAndInit();
   Serial.printf("panel=%s id=%06lx touch=%s\n", lcd.isSt7789 ? "ST7789" : "ILI9341", (unsigned long)lcd.id,
                 lcd.isCapacitive ? "capacitive" : "resistive");
@@ -672,5 +709,6 @@ void loop() {
   animLoop();
   serialLoop();
   netLoop();
+  saveLoop();
   delay(5);
 }
