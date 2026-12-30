@@ -53,11 +53,11 @@ struct Game {
   bool started() const { return goals > 0 || games[BLACK] > 0 || games[YELLOW] > 0; }
   // Part way through a match, so there's a next game to go on to.
   bool matchOpen() const { return rules.bestOf > 1 && started() && matchWinner() < 0; }
-  // Who serves next: the side just scored on; after a win, the winner, who starts the next game;
+  // Who serves next: whoever scored last, so after a win the winner, who starts the next game;
   // before the first goal, the starter (-1 if not known).
   int server() const {
     if (winner() >= 0) return winner();
-    return goals == 0 ? starter : 1 - history[goals - 1];
+    return goals == 0 ? starter : history[goals - 1];
   }
   // Picking who starts, only before the first goal of a game.
   bool setStarter(Side s) {

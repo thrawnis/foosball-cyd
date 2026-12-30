@@ -16,27 +16,27 @@ int main() {
   g.reset();
   assert(g.score[BLACK] == 0 && g.score[YELLOW] == 0);
 
-  // Serve goes to the side just scored on, and corrections restore it.
-  assert(g.server() == -1);  // nobody has started or won yet
+  // The scorer serves next, and corrections restore it.
+  assert(g.server() == -1);  // nobody has started or scored yet
   g.add(BLACK);
-  assert(g.server() == YELLOW);
-  g.add(YELLOW);
   assert(g.server() == BLACK);
-  g.subtract(YELLOW);
+  g.add(YELLOW);
   assert(g.server() == YELLOW);
+  g.subtract(YELLOW);
+  assert(g.server() == BLACK);
   g.add(YELLOW);
   g.subtract(BLACK);  // not the latest goal
-  assert(g.server() == BLACK && g.goals == 1);
+  assert(g.server() == YELLOW && g.goals == 1);
   for (int i = 0; i < 9; i++) g.add(YELLOW);
   assert(g.winner() == YELLOW && g.server() == YELLOW);  // the winner starts next
   g.reset();
   assert(g.server() == YELLOW);
-  g.add(YELLOW);
+  g.add(BLACK);
   assert(g.server() == BLACK);
-  g.subtract(YELLOW);
+  g.subtract(BLACK);
   assert(g.server() == YELLOW);  // back to the starter
   assert(g.setStarter(BLACK) && g.server() == BLACK);
-  g.add(BLACK);
+  g.add(YELLOW);
   assert(!g.setStarter(YELLOW) && g.server() == YELLOW);  // too late to pick
   g.reset();  // an unfinished game keeps its starter
   assert(g.server() == BLACK && g.valid());
