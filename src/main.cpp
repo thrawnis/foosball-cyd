@@ -118,7 +118,7 @@ struct Saved {
   Game game;
   uint32_t seconds;
 };
-constexpr uint8_t SAVE_VERSION = 3;
+constexpr uint8_t SAVE_VERSION = 4;
 static Preferences store;
 static Saved written;  // what flash holds, so it's only written when something changed
 
@@ -609,6 +609,12 @@ static bool tap(int x, int y) {
         return true;
       }
     }
+    // Before the first goal, tapping a score picks who starts.
+    for (int s = 0; s < 2; s++)
+      if (SCOREBOX[s].has(x, y) && game.setStarter((Side)s)) {
+        drawServe();
+        return true;
+      }
     if (HIT_RESET.has(x, y)) { flash(BTN_RESET); show(CONFIRM); return true; }
     if (HIT_SETTINGS.has(x, y)) { flash(BTN_SETTINGS); show(MENU); return true; }
   } else if (screen == CONFIRM) {

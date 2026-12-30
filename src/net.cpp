@@ -237,6 +237,8 @@ static void reply(Action action) {
   out["black_games"] = r.game.games[BLACK];
   out["yellow_games"] = r.game.games[YELLOW];
   out["best_of"] = r.game.rules.bestOf;
+  int next = r.game.server();
+  out["serves"] = next < 0 ? "none" : next == BLACK ? "black" : "yellow";
   out["time"] = r.seconds;
   out["running"] = r.running;
   out["points_to_win"] = r.game.rules.target;

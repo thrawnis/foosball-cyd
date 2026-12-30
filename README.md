@@ -10,7 +10,8 @@ sensor in each goal.
 - First to 10 wins (or to 5, and optionally by two clear points: see **RULES** below): a flashing outline appears round the winner's score and further goals are ignored until
   the score is reset (or corrected with **-**).
 - A button lights up white when a touch registers.
-- A ball beside a score shows who serves next: the side just scored on.
+- A ball beside a score shows who serves next: the side just scored on. After a win it's beside the loser, who
+  starts the next game. Before anyone has lost (the first game), tap a score to pick who starts.
 - The game timer at the top starts with the first goal (or when tapped), and stops when someone wins. Tap it
   to pause or carry on.
 - Each goal drops the new score into place. A win shows confetti;
@@ -116,7 +117,7 @@ The button lights up as if touched. From another screen, a score or reset goes b
 first. The reply says how the game stands (`time` is the timer in seconds) and whether anything changed (`+` does nothing once a game is won, `-` nothing at 0):
 
 ```json
-{"changed": true, "black": 1, "yellow": 0, "winner": "none", "time": 42, "running": true, "sound": "on", "volume": 50,
+{"changed": true, "black": 1, "yellow": 0, "winner": "none", "serves": "yellow", "time": 42, "running": true, "sound": "on", "volume": 50,
  "webhooks": "off"}
 ```
 

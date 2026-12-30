@@ -31,6 +31,7 @@ struct Game {
   Rules rules;
   int score[2] = {0, 0};
   int games[2] = {0, 0};  // won in this match
+  int starter = -1;  // who serves first: -1 until someone picks or a game has been lost
   uint8_t history[2 * MAX_SCORE] = {};  // who scored each point, in order
   int goals = 0;
 
@@ -52,8 +53,18 @@ struct Game {
   bool started() const { return goals > 0 || games[BLACK] > 0 || games[YELLOW] > 0; }
   // Part way through a match, so there's a next game to go on to.
   bool matchOpen() const { return rules.bestOf > 1 && started() && matchWinner() < 0; }
-  // Who serves next: the side just scored on. -1 before the first goal and after a win.
-  int server() const { return goals == 0 || winner() >= 0 ? -1 : 1 - history[goals - 1]; }
+  // Who serves next: the side just scored on; after a win, the loser, who starts the next game;
+  // before the first goal, the starter (-1 if not known).
+  int server() const {
+    if (winner() >= 0) return 1 - winner();
+    return goals == 0 ? starter : 1 - history[goals - 1];
+  }
+  // Picking who starts, only before the first goal of a game.
+  bool setStarter(Side s) {
+    if (goals > 0 || starter == s) return false;
+    starter = s;
+    return true;
+  }
   // False if the game is already over.
   bool add(Side s) {
     if (winner() >= 0) return false;
@@ -81,10 +92,14 @@ struct Game {
     int black = games[BLACK];
     games[BLACK] = games[YELLOW];
     games[YELLOW] = black;
+    if (starter >= 0) starter = 1 - starter;  // it's the players who start
     return true;
   }
   // Clears the score, keeping the games won.
-  void nextGame() { score[BLACK] = score[YELLOW] = goals = 0; }
+  void nextGame() {
+    if (winner() >= 0) starter = 1 - winner();  // only a finished game has a loser
+    score[BLACK] = score[YELLOW] = goals = 0;
+  }
   void reset() {
     nextGame();
     games[BLACK] = games[YELLOW] = 0;
@@ -92,6 +107,7 @@ struct Game {
   // Whether this could have come from playing: for checking a saved game.
   bool valid() const {
     if (rules.target != 5 && rules.target != 10) return false;
+    if (starter < -1 || starter > YELLOW) return false;
     if (rules.bestOf != 1 && rules.bestOf != 3 && rules.bestOf != 5) return false;
     for (int s = 0; s < 2; s++)
       if (games[s] < 0 || games[s] > rules.bestOf / 2 + 1) return false;
