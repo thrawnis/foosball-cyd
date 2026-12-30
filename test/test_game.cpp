@@ -17,7 +17,7 @@ int main() {
   assert(g.score[BLACK] == 0 && g.score[YELLOW] == 0);
 
   // Serve goes to the side just scored on, and corrections restore it.
-  assert(g.server() == -1);  // nobody has started or lost yet
+  assert(g.server() == -1);  // nobody has started or won yet
   g.add(BLACK);
   assert(g.server() == YELLOW);
   g.add(YELLOW);
@@ -28,18 +28,18 @@ int main() {
   g.subtract(BLACK);  // not the latest goal
   assert(g.server() == BLACK && g.goals == 1);
   for (int i = 0; i < 9; i++) g.add(YELLOW);
-  assert(g.winner() == YELLOW && g.server() == BLACK);  // the loser starts next
+  assert(g.winner() == YELLOW && g.server() == YELLOW);  // the winner starts next
   g.reset();
-  assert(g.server() == BLACK);
-  g.add(BLACK);
   assert(g.server() == YELLOW);
-  g.subtract(BLACK);
-  assert(g.server() == BLACK);  // back to the starter
-  assert(g.setStarter(YELLOW) && g.server() == YELLOW);
   g.add(YELLOW);
-  assert(!g.setStarter(BLACK) && g.server() == BLACK);  // too late to pick
+  assert(g.server() == BLACK);
+  g.subtract(YELLOW);
+  assert(g.server() == YELLOW);  // back to the starter
+  assert(g.setStarter(BLACK) && g.server() == BLACK);
+  g.add(BLACK);
+  assert(!g.setStarter(YELLOW) && g.server() == YELLOW);  // too late to pick
   g.reset();  // an unfinished game keeps its starter
-  assert(g.server() == YELLOW && g.valid());
+  assert(g.server() == BLACK && g.valid());
 
   Volume v;
   assert(v.level == 50 && v.max == 100);
@@ -120,8 +120,8 @@ int main() {
   for (int i = 0; i < 10; i++) ends.add(BLACK);
   assert(!ends.swapGames() && ends.games[BLACK] == 1);  // not until the next game
   ends.nextGame();
-  assert(ends.server() == YELLOW);
-  assert(ends.swapGames() && ends.server() == BLACK && ends.swapGames() && ends.server() == YELLOW);
+  assert(ends.server() == BLACK);
+  assert(ends.swapGames() && ends.server() == YELLOW && ends.swapGames() && ends.server() == BLACK);
   assert(ends.swapGames() && ends.games[BLACK] == 0 && ends.games[YELLOW] == 1 && ends.valid());
   ends.add(BLACK);
   assert(!ends.swapGames());  // not once it's under way

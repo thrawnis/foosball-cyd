@@ -31,7 +31,7 @@ struct Game {
   Rules rules;
   int score[2] = {0, 0};
   int games[2] = {0, 0};  // won in this match
-  int starter = -1;  // who serves first: -1 until someone picks or a game has been lost
+  int starter = -1;  // who serves first: -1 until someone picks or wins a game
   uint8_t history[2 * MAX_SCORE] = {};  // who scored each point, in order
   int goals = 0;
 
@@ -53,10 +53,10 @@ struct Game {
   bool started() const { return goals > 0 || games[BLACK] > 0 || games[YELLOW] > 0; }
   // Part way through a match, so there's a next game to go on to.
   bool matchOpen() const { return rules.bestOf > 1 && started() && matchWinner() < 0; }
-  // Who serves next: the side just scored on; after a win, the loser, who starts the next game;
+  // Who serves next: the side just scored on; after a win, the winner, who starts the next game;
   // before the first goal, the starter (-1 if not known).
   int server() const {
-    if (winner() >= 0) return 1 - winner();
+    if (winner() >= 0) return winner();
     return goals == 0 ? starter : 1 - history[goals - 1];
   }
   // Picking who starts, only before the first goal of a game.
@@ -97,7 +97,7 @@ struct Game {
   }
   // Clears the score, keeping the games won.
   void nextGame() {
-    if (winner() >= 0) starter = 1 - winner();  // only a finished game has a loser
+    if (winner() >= 0) starter = winner();  // an unfinished game keeps its starter
     score[BLACK] = score[YELLOW] = goals = 0;
   }
   void reset() {
