@@ -1,4 +1,5 @@
 #include "net.h"
+#include "web.h"
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
@@ -174,11 +175,15 @@ static bool allowed() {
 }
 
 static void handleRoot() {
+  if (allowed()) server.send_P(200, "text/html", WEB_PAGE);
+}
+
+static void handleAdmin() {
   if (!allowed()) return;
   String p = F("<!DOCTYPE html><meta name=viewport content='width=device-width'><title>Foosball setup</title>"
                "<style>body{font-family:sans-serif;max-width:30em;margin:auto;padding:1em}"
                "input[type=text],input[type=password]{width:100%;padding:.5em;margin:.3em 0 1em;box-sizing:border-box}"
-               "button{padding:.7em 2em}</style><h1>Foosball setup</h1><form method=post action=/save><h2>Wi-Fi</h2>");
+               "button{padding:.7em 2em}</style><p><a href=/>&larr; Scoreboard</a></p><h1>Foosball setup</h1><form method=post action=/save><h2>Wi-Fi</h2>");
   p += "Network name<input type=text name=ssid value=\"" + esc(settings.ssid) + "\">";
   p += F("Password (leave empty to keep it)<input type=password name=pass><h2>Webhooks</h2>"
          "<p>Each sends a POST with JSON: event, team, win, reset, sound, volume, black, yellow, black_games, yellow_games. An empty box uses the URL in secrets.h, if any. "
@@ -196,7 +201,7 @@ static void handleRoot() {
          "Keep it private.</p><p style='word-break:break-all'><code>");
   p += "http://" + esc(server.hostHeader()) + "/hook/" + esc(hookKey);
   p += F("</code></p><p>with <code>{\"action\": \"black_up\"}</code>. Actions:");
-  for (int i = 0; i < ACT_NONE; i++) p += String(" ") + ACTION_NAMES[i];
+  for (int i = 0; i < ACT_WEB_ONLY; i++) p += String(" ") + ACTION_NAMES[i];
   p += F(".</p>");
   server.send(200, "text/html", p);
 }
@@ -220,11 +225,13 @@ static void handleSave() {
   }
   settingsSave();
   server.send(200, "text/html", wifiChanged ? "Saved. Restarting to join the network."
-                                            : "Saved. <a href=/>Back</a>");
+                                            : "Saved. <a href=/admin>Back</a>");
   if (wifiChanged) restartAt = millis() + 1000;
 }
 
-static void reply(Action action) {
+// How the game stands after doing the action,
+// with its web-page extras when the web scoreboard asks.
+static void reply(Action action, bool web = false) {
   RemoteResult r = onRemote(action);
   int w = r.game.winner();
   JsonDocument out;
@@ -246,9 +253,30 @@ static void reply(Action action) {
   out["sound"] = settings.sound ? "on" : "off";
   out["volume"] = settings.sound ? settings.volume.level : 0;
   out["webhooks"] = settings.hooks ? "on" : "off";
+  if (web) {
+    out["volume"] = settings.volume.level;  // as set, even while muted
+    out["max_volume"] = settings.volume.max;
+    out["auto"] = settings.autoScore;
+    out["started"] = r.game.started();
+    out["can_swap"] = r.game.canSwap();
+  }
   String body;
   serializeJson(out, body);
   server.send(200, "application/json", body);
+}
+
+// The web scoreboard, behind the same login as the admin page.
+static void handleState() {
+  if (allowed()) reply(ACT_STATUS, true);
+}
+
+static void handleCommand() {
+  if (!allowed()) return;
+  // Other web pages can't add this header, so they can't use a saved login to work the scoreboard.
+  if (!server.hasHeader("X-Scoreboard")) return server.send(403, "text/plain", "Forbidden");
+  Action action = parseAction(server.arg("action").c_str());
+  if (action == ACT_NONE) return server.send(400, "text/plain", "Unknown action");
+  reply(action, true);
 }
 
 // A GET of the incoming webhook's address only reads, so it's safe to poll.
@@ -262,6 +290,7 @@ static void handleHook() {
     if (!deserializeJson(in, server.arg("plain"))) name = in["action"] | "";
   }
   Action action = parseAction(name.c_str());
+  if (action >= ACT_WEB_ONLY) action = ACT_NONE;
   if (action == ACT_NONE) {
     server.send(400, "application/json", "{\"error\":\"unknown action\"}");
   } else {
@@ -367,9 +396,12 @@ void netBegin() {
   WiFi.persistent(false);
   WiFi.setHostname("foosball");
   join(0);
-  static const char *headers[] = {"Origin", "Content-Type"};
-  server.collectHeaders(headers, 2);
+  static const char *headers[] = {"Origin", "Content-Type", "X-Scoreboard"};
+  server.collectHeaders(headers, 3);
   server.on("/", HTTP_GET, handleRoot);
+  server.on("/admin", HTTP_GET, handleAdmin);
+  server.on("/api/state", HTTP_GET, handleState);
+  server.on("/api/cmd", HTTP_POST, handleCommand);
   server.on("/save", HTTP_POST, handleSave);
   server.on("/hook/" + hookKey, HTTP_POST, handleHook);
   server.on("/hook/" + hookKey, HTTP_GET, handleStatus);

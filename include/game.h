@@ -3,13 +3,18 @@
 #include <stdint.h>
 #include <string.h>
 
-// What the incoming webhook can do.
+// What can be done from outside: by the incoming webhook, and (from ACT_CLOCK on) only by the web scoreboard.
 enum Action {
   ACT_BLACK_UP, ACT_BLACK_DOWN, ACT_YELLOW_UP, ACT_YELLOW_DOWN, ACT_RESET,
-  ACT_SOUND_TOGGLE, ACT_SOUND_ON, ACT_SOUND_OFF, ACT_STATUS, ACT_RESET_MATCH, ACT_NONE
+  ACT_SOUND_TOGGLE, ACT_SOUND_ON, ACT_SOUND_OFF, ACT_STATUS, ACT_RESET_MATCH,
+  ACT_CLOCK, ACT_START_BLACK, ACT_START_YELLOW, ACT_VOLUME_DOWN, ACT_VOLUME_UP, ACT_MAX_DOWN, ACT_MAX_UP,
+  ACT_AUTO, ACT_WEBHOOKS, ACT_TARGET, ACT_WIN_BY_TWO, ACT_BEST_OF, ACT_SWAP, ACT_NONE
 };
+constexpr int ACT_WEB_ONLY = ACT_CLOCK;  // the incoming webhook refuses these
 static const char *const ACTION_NAMES[ACT_NONE] = {
-    "black_up", "black_down", "yellow_up", "yellow_down", "reset", "sound_toggle", "sound_on", "sound_off", "status", "reset_match"};
+    "black_up", "black_down", "yellow_up", "yellow_down", "reset", "sound_toggle", "sound_on", "sound_off", "status", "reset_match",
+    "clock", "start_black", "start_yellow", "volume_down", "volume_up", "max_down", "max_up",
+    "auto_score", "webhooks", "target", "win_by_two", "best_of", "swap"};
 
 // ACT_NONE for anything that isn't exactly one of the names.
 inline Action parseAction(const char *name) {

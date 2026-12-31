@@ -20,7 +20,7 @@ void settingsLoad();
 void settingsSave();
 // Called when an update over Wi-Fi starts (true) or fails (false).
 extern void (*onUpdate)(bool running);
-// Called for the incoming webhook; says whether anything changed, and how the game stands after.
+// Called for the incoming webhook and the web scoreboard; says whether anything changed, and how the game stands after.
 struct RemoteResult {
   bool changed;
   Game game;

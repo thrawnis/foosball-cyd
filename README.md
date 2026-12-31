@@ -74,10 +74,16 @@ ota_address = 192.168.1.50
 Only the computer needs to reach the
 board (port 80). Needs `curl`.
 
+## Web scoreboard
+
+Open `http://foosball.local` and log in as `admin` with the password on the scoreboard's **SETUP** screen. The
+page looks and works like the scoreboard's own screen, and the two stay in step. Its **SETUP** button and the
+**Admin** link open the setup page.
+
 ## Setup page (webhooks and Wi-Fi)
 
 1. Tap **SETTINGS**, then **SETUP**, which shows the network, address and password to use.
-2. Open the address and log in as `admin` with that password.
+2. Open the address followed by `/admin` and log in as `admin` with that password.
 3. Enter any webhook URLs to use instead of the ones in `secrets.h` (and, if you like, a Wi-Fi network to use when `secrets.h` doesn't work), then Save.
 4. **Max volume** can be set there too; it's the same setting as on the scoreboard.
 

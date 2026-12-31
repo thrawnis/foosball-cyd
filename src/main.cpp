@@ -658,11 +658,53 @@ static bool tap(int x, int y) {
   return false;
 }
 
+// What only the web scoreboard does: the clock, picking the starter, and the settings and rules.
+static bool webAction(Action action) {
+  if (action == ACT_CLOCK) {
+    if (game.winner() >= 0) return false;
+    if (gameClock.running) gameClock.stop(millis());
+    else gameClock.start(millis());
+    if (screen == SCORE) drawClock();
+    return true;
+  }
+  if (action == ACT_START_BLACK || action == ACT_START_YELLOW) {
+    if (!game.setStarter(action == ACT_START_BLACK ? BLACK : YELLOW)) return false;
+    if (screen == SCORE) drawServe();
+    return true;
+  }
+  if (action >= ACT_VOLUME_DOWN && action <= ACT_WEBHOOKS) {
+    int level = settings.volume.level, max = settings.volume.max;
+    if (action == ACT_AUTO) settings.autoScore = !settings.autoScore;
+    else if (action == ACT_WEBHOOKS) settings.hooks = !settings.hooks;
+    else if (action == ACT_MAX_DOWN) settings.volume.setMax(max - VOLUME_STEP);
+    else if (action == ACT_MAX_UP) settings.volume.setMax(max + VOLUME_STEP);
+    else if (!settings.sound) return false;  // muted, the volume has no - and +
+    else settings.volume.set(level + (action == ACT_VOLUME_UP ? VOLUME_STEP : -VOLUME_STEP));
+    bool changed = action == ACT_AUTO || action == ACT_WEBHOOKS || level != settings.volume.level ||
+                   max != settings.volume.max;
+    if (changed) {
+      settingsSave();
+      if (screen == MENU) drawScreen();
+    }
+    return changed;
+  }
+  if (action == ACT_SWAP) {
+    if (!game.swapGames()) return false;
+  } else {
+    if (game.started()) return false;
+    changeRule(action == ACT_TARGET ? RULE_TARGET : action == ACT_WIN_BY_TWO ? RULE_TWO : RULE_MATCH);
+  }
+  if (screen == RULES || screen == SCORE) drawScreen();
+  return true;
+}
+
 // The incoming webhook: does what the matching button does, lighting it up as a touch would.
 static RemoteResult remote(Action action) {
   bool changed = false;
   if (action == ACT_STATUS) {
     // only reads
+  } else if (action >= ACT_WEB_ONLY) {
+    changed = webAction(action);
   } else if (action <= ACT_YELLOW_DOWN) {
     Side s = action == ACT_BLACK_UP || action == ACT_BLACK_DOWN ? BLACK : YELLOW;
     bool up = action == ACT_BLACK_UP || action == ACT_YELLOW_UP;
